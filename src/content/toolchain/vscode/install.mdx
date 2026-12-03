@@ -1,0 +1,69 @@
+---
+title: Install the VS Code extension
+description: Install the oxabl VS Code extension for Progress ABL from a GitHub release, see which oxabl binary the editor runs, and use it on Windows and WSL.
+sidebar:
+  order: 1
+  label: Install
+---
+
+The extension needs VS Code 1.95 or newer.
+
+## Install from a GitHub release
+
+The extension is not on the Marketplace. Install it from a GitHub release:
+
+1. Open the newest release whose tag starts with `oxabl_vscode-v` on the [releases page](https://github.com/oxabl-project/oxabl/releases).
+2. Download the VSIX of your platform. It carries the `oxabl` CLI, so you need no second install:
+   - Linux x86_64: `oxabl-vscode-<version>-linux-x64.vsix`
+   - Alpine Linux x86_64 (for example an Alpine container): `oxabl-vscode-<version>-alpine-x64.vsix`
+   - Windows x86_64: `oxabl-vscode-<version>-win32-x64.vsix`
+   - Any other platform: `oxabl-vscode-<version>.vsix`. It has no binary; see [Install the oxabl CLI](#install-the-oxabl-cli).
+
+   A release that is older than the platform VSIXs has only the universal VSIX.
+3. Run `code --install-extension oxabl-vscode-<version>.vsix`. Or open the Extensions view, choose `…` and **Install from VSIX…**.
+
+In a WSL window, the extension runs in WSL, so install it there: run the `code` command in the WSL terminal, or use **Install from VSIX…** while the WSL window is open. See [Windows and WSL](#windows-and-wsl).
+
+After this, the extension [updates itself](/toolchain/vscode/updates/).
+
+## Which binary the editor runs
+
+The extension looks for the `oxabl` binary in this order:
+
+1. The `oxabl.server.path` setting.
+2. The CLI that the extension installed (the install record names it), when its version is the same as the bundled binary or newer.
+3. The binary bundled in a platform-specific VSIX (`server/oxabl` in the extension folder, `server/oxabl.exe` on Windows).
+4. `~/.local/bin/oxabl` (on Windows `%LOCALAPPDATA%\oxabl\bin\oxabl.exe`; the directory in `OXABL_INSTALL_DIR` when that is set).
+5. Your `PATH`.
+
+The last two apply only when the bundled binary cannot run. The bundled binary is a minimum: the editor never runs an older oxabl than the one in its extension, unless you set `oxabl.server.path`. The universal VSIX has no bundled binary and starts at `~/.local/bin/oxabl`.
+
+The `oxabl` output channel (**Output** panel) names the binary that the editor runs, its version and the reason, and says when no binary was found. Install the binary later, then run **oxabl: Restart Server**.
+
+## Install the oxabl CLI
+
+When no `oxabl` binary is found, the extension asks when it starts, that is when you open an ABL file: "The oxabl CLI is not installed. Install it for the outline, breadcrumbs and Go to Symbol in ABL files." The buttons are **Install**, **Not Now** and **Don't Ask Again**. The prompt shows with or without an `oxabl.toml`.
+
+**Install** downloads the newest release from GitHub (on Windows the zip `oxabl-x86_64-pc-windows-msvc.zip`, from which it takes `oxabl.exe`), checks its SHA-256, runs `oxabl --version` on the downloaded file, and only then replaces `~/.local/bin/oxabl` (on Windows `%LOCALAPPDATA%\oxabl\bin\oxabl.exe`; the directory in `OXABL_INSTALL_DIR`, when set). It writes `~/.local/share/oxabl/install.json`, which tells `oxabl self-update` that this binary is its own. Then it starts the language server, and in a project the build. Any failure installs nothing and shows the reason.
+
+The command **oxabl: Install or Update the CLI** does the same on request. For a binary that the installer put there, it runs `oxabl self-update` instead. It never changes a binary that it did not install. A binary that is too old for the build (it has no `oxabl build --yield`) is updated the same way when it is managed. Otherwise one message says that it needs a newer oxabl.
+
+A platform-specific VSIX already carries a binary for the editor, so it needs no install for the language server. The command still installs the CLI for your terminal and for agents, and keeps it up to date. When that CLI is not older than the bundled binary, the editor runs it, so the editor, the terminal and agents run one version. If a file that the installer did not write is at the install path, the command does not replace it.
+
+With a bundled binary the extension shows these notices. Each shows once for each extensions folder and has **Don't Show Again**:
+
+- Your CLI is older than the bundled binary, and `oxabl.updates` is `notify` or `off`. The editor runs the bundled binary. **Update** updates the CLI.
+- An `oxabl` that the installer did not write (for example from `cargo install`, or on `PATH`) has another version than the bundled binary. The editor does not run it. **Use &lt;path&gt; in the Editor** opens the `oxabl.server.path` setting; the extension never writes this setting itself. Two oxabl versions that work on one folder stop each other's daemon, so run one version.
+- You declined the install earlier. The extension now carries the CLI, and language features are on. `oxabl.enable` and `oxabl.build.enable` turn them off.
+
+Released binaries: Linux x86_64 (a static binary, also for Alpine) and Windows x86_64. A platform-specific VSIX carries one of them.
+
+## The oxabl daemon
+
+The language server uses a shared oxabl daemon for each workspace. On a busy machine the daemon can take some seconds to start. The language server then waits for it, for 60 seconds at most, and the status bar shows that it starts. The `oxabl` output channel shows a line for a start that takes more than one second. After 60 seconds the language server stops and the output channel names the daemon that did not start. That daemon stays; stop it with the `kill` command in the message if it is stuck.
+
+## Windows and WSL
+
+oxabl runs natively on Windows x86_64 (`win32-x64`) and on Linux x86_64. In a local Windows window the extension installs the Windows binary (`oxabl.exe`, in `%LOCALAPPDATA%\oxabl\bin`), or uses the one bundled in the `win32-x64` VSIX. The extension runs where the folder is: in a WSL window, it runs in WSL, so the CLI is the Linux binary there.
+
+A local Windows window of another architecture (for example `arm64`) has no binary. When you open an ABL file there, the extension says "Released oxabl binaries exist only for Linux x86_64 and Windows x86_64 (this is win32 arm64). Open this file in a window connected to WSL for ABL language features." It offers **Reopen Folder in WSL** (with the WSL extension; else **Open Docs**) and **Don't Ask Again**. Highlighting still works there. On macOS and on other CPUs, run `cargo install oxabl`.

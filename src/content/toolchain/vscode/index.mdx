@@ -1,0 +1,106 @@
+---
+title: VS Code
+description: The oxabl extension for VS Code brings Progress ABL completion, diagnostics, formatting, navigation, builds and an AVM debugger to the editor.
+sidebar:
+  order: 4
+  label: Overview
+  group:
+    label: VS Code
+---
+
+The oxabl extension for VS Code covers Progress ABL files (`.p`, `.w`, `.cls`, `.i`, `.v`). It runs the oxabl language server for completion, diagnostics, formatting and navigation, builds the project with [`oxabl build`](/toolchain/commands/build/) as you save, and debugs programs on the AVM.
+
+## Getting started
+
+1. Create an [`oxabl.toml`](/toolchain/configure/oxabl-toml/) at the root of the ABL sources. Without one, you get highlighting only. To build, it needs `[build.workers].command` and `[build].output`.
+2. [Install the extension](/toolchain/vscode/install/). The extension of your platform carries the `oxabl` CLI, so you need no second install. It updates itself.
+3. Open the folder that holds your `oxabl.toml`.
+4. Trust the folder. A build runs the worker command of `oxabl.toml`, so nothing builds in a folder you did not trust.
+5. Wait for the first build. With an empty cache it compiles every unit, which can take minutes. After that, a save compiles only what it changed.
+6. Nothing to add to `.gitignore` for the default output: the CLI writes a `.gitignore` into `.oxabl/`. Add an output directory that is not below `.oxabl/` (for example `build`) to your ignore file yourself. An older CLI also needs `.oxabl/` there.
+
+A small `oxabl.toml` that builds with a default OpenEdge installation on Linux:
+
+```toml title="oxabl.toml"
+[workspace]
+name = "acme"
+
+[workspace.sources]
+include_paths = ["src"]
+
+[workspace.schema]
+files = ["schema/sports.df"]
+
+[workspace.preprocessor]
+proversion = "12.8"
+databases = ["sports"]
+
+[build]
+output = "build/r"
+
+[build.workers]
+# On Windows: "C:\\Progress\\OpenEdge\\bin\\_progres.exe" and DLC = "C:\\Progress\\OpenEdge"
+command = ["/usr/dlc/bin/_progres", "-b", "-q", "-pf", "build.pf", "-p", "{program}"]
+env = { DLC = "/usr/dlc" }
+```
+
+`build.pf` connects your databases. The [build wrapper guide](https://github.com/oxabl-project/oxabl/blob/master/docs/build-wrapper.md) explains the build settings, also for a runtime in a container.
+
+## What the extension does
+
+| Page | What it covers |
+| --- | --- |
+| [Install](/toolchain/vscode/install/) | The VSIX of each platform, the CLI and which binary the editor runs, Windows and WSL. |
+| [Write code](/toolchain/vscode/editing/) | Completion, signature help, hover, semantic highlighting, outline, folding, inactive branches. |
+| [Navigate](/toolchain/vscode/navigation/) | Go to definition, references, implementations, call and type hierarchy. |
+| [Diagnostics and formatting](/toolchain/vscode/diagnostics/) | Live diagnostics, include context, quick fixes, source actions, format on save. |
+| [Database and schema](/toolchain/vscode/database/) | Database inlay hints and the ABL Schema view. |
+| [Build](/toolchain/vscode/build/) | Build on open and on save, compile views and check syntax. |
+| [Run and debug](/toolchain/vscode/run-and-debug/) | Run a program, open the OpenEdge tools, debug on the AVM and with PASOE. |
+| [Progress documentation](/toolchain/vscode/documentation/) | The Progress documentation in the editor. |
+| [Coding agents](/toolchain/vscode/agents/) | The agent skill and the language model tools. |
+| [Updates](/toolchain/vscode/updates/) | How the extension and the CLI update themselves. |
+| [Settings](/toolchain/vscode/settings/) | Every setting of the extension. |
+
+## What works without the oxabl binary
+
+Install the extension and open an ABL file. These features need nothing else:
+
+- **Syntax highlighting.** A TextMate grammar colours ABL code. It also colours `abl` code blocks in Markdown files.
+- **Editing.** Word selection knows ABL names such as `my-var-name` and `&SCOPED-DEFINE`. Lines indent after `DO:` and similar blocks, and fold on `&ANALYZE-SUSPEND` sections and `// #region` comments.
+- **Snippets.** Type a prefix and choose the snippet from the suggestions: `find` (`FIND FIRST` and an `IF AVAILABLE` test), `foreach`, `defvar`, `deftt`, `proc`, `function`, `method`, `class` and `trycatch`. Tab moves between the placeholders. The snippets write keywords in the case of `keyword_case` in `[workspace.style]` of the nearest `oxabl.toml`. Upper case is the default, also for `Preserve`. The placeholders hold sample names, not names from your schema. When the language server runs, it serves the snippets in its own completion list.
+
+## Projects
+
+A folder with an `oxabl.toml` is a project. Without an `oxabl.toml`, the language server does not format and does not report diagnostics, and it shows no message about it. Add an `oxabl.toml` to turn them on.
+
+In a project, these features follow `[workspace.features]` in `oxabl.toml`: `diagnostics = false` stops the diagnostics, the dimming of inactive branches, the database effect lenses and every inlay hint (the parameter names too). Completion, hover, navigation, signature help, the outline and the reference-count lenses do not need diagnostics. `format = false` stops formatting, so format on save, Format Selection and the source actions do nothing. An `oxabl.toml` that oxabl cannot read turns both off until you fix it.
+
+`oxabl.enable: false` stops the server on one machine, also when the binary is installed.
+
+## Several folders in one window
+
+A window with two or more workspace folders starts one language server for each folder. Each server reads the `oxabl.toml` of its own folder, so the include paths and the schema of one folder never leak into another.
+
+- A folder that lies inside another folder of the window has no server of its own. The outer folder serves its files.
+- A server starts the first time you open an ABL file of its folder. A folder whose files you never open costs no server. Opening a folder in the **ABL Schema** view also starts its server.
+- A file outside every workspace folder has no language server in such a window. The `oxabl` output channel names each of these files once. Highlighting still works. Go to definition from a folder into such a file works.
+- Removing a folder from the window stops its server.
+
+A window with one folder, or none, has one server for all ABL files, started when the extension activates.
+
+## Workspace trust
+
+No build, run or debug session starts in a folder that you did not trust (**Workspaces: Manage Workspace Trust**), because each runs the worker command from `oxabl.toml`. Highlighting, formatting and diagnostics still work. The settings `oxabl.server.path` and `oxabl.build.args` are not read from an untrusted folder.
+
+## Requirements
+
+VS Code 1.95 or newer. OpenEdge is needed only to build, run and debug ABL. oxabl is tested with OpenEdge 12.8; most features work with other versions, with no guarantee.
+
+## Other ABL extensions
+
+Other ABL extensions also provide a grammar and language features for ABL files. When two grammars claim the same files, VS Code picks only one, so the colours can be wrong. Two language features at once also give duplicate completions, hovers and diagnostics. Disable the other ABL extensions in a workspace where you use oxabl.
+
+## Companion extension
+
+[Even Better TOML](https://marketplace.visualstudio.com/items?itemName=tamasfe.even-better-toml) is optional. With it, `oxabl.toml` gets completion and validation from the schema that this extension ships.
