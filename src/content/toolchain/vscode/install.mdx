@@ -1,6 +1,6 @@
 ---
 title: Install the VS Code extension
-description: Install the oxabl VS Code extension for Progress ABL from a GitHub release, see which oxabl binary the editor runs, and use it on Windows and WSL.
+description: Install the oxabl VS Code extension for Progress ABL from the Visual Studio Marketplace, see which oxabl binary the editor runs, and use it on Windows, Linux and WSL.
 sidebar:
   order: 1
   label: Install
@@ -8,9 +8,17 @@ sidebar:
 
 The extension needs VS Code 1.95 or newer.
 
+## Install from the Visual Studio Marketplace
+
+Search for "oxabl" in your Visual Studio Code's Extension menu from the sidebar and select install. You can find the [marketplace listing here.](https://marketplace.visualstudio.com/items?itemName=oxabl-project.oxabl).
+
+## Install from OpenVSX
+
+Search for "oxabl" in your editor that uses the OpenVSX marketplace (i.e. cursor). You can find the [OpenVSX listing here.](https://open-vsx.org/extension/oxabl-project/oxabl)
+
 ## Install from a GitHub release
 
-The extension is not on the Marketplace. Install it from a GitHub release:
+You can also install it from a GitHub release. **The marketplace versions are recommended for convenience.**
 
 1. Open the newest release whose tag starts with `oxabl_vscode-v` on the [releases page](https://github.com/oxabl-project/oxabl/releases).
 2. Download the VSIX of your platform. It carries the `oxabl` CLI, so you need no second install:
@@ -22,7 +30,9 @@ The extension is not on the Marketplace. Install it from a GitHub release:
    A release that is older than the platform VSIXs has only the universal VSIX.
 3. Run `code --install-extension oxabl-vscode-<version>.vsix`. Or open the Extensions view, choose `…` and **Install from VSIX…**.
 
-In a WSL window, the extension runs in WSL, so install it there: run the `code` command in the WSL terminal, or use **Install from VSIX…** while the WSL window is open. See [Windows and WSL](#windows-and-wsl).
+### WSL
+
+In a WSL window, the extension runs in WSL, so install it there using one of the methods aboved when connected to WSL. For the GitHub release option, run the `code` command in the WSL terminal, or use **Install from VSIX…** while the WSL window is open. See [Windows and WSL](#windows-and-wsl).
 
 After this, the extension [updates itself](/toolchain/vscode/updates/).
 
@@ -30,7 +40,7 @@ After this, the extension [updates itself](/toolchain/vscode/updates/).
 
 The extension looks for the `oxabl` binary in this order:
 
-1. The `oxabl.server.path` setting.
+1. The `oxabl.server.path` setting (an optional setting).
 2. The CLI that the extension installed (the install record names it), when its version is the same as the bundled binary or newer.
 3. The binary bundled in a platform-specific VSIX (`server/oxabl` in the extension folder, `server/oxabl.exe` on Windows).
 4. `~/.local/bin/oxabl` (on Windows `%LOCALAPPDATA%\oxabl\bin\oxabl.exe`; the directory in `OXABL_INSTALL_DIR` when that is set).
@@ -41,6 +51,8 @@ The last two apply only when the bundled binary cannot run. The bundled binary i
 The `oxabl` output channel (**Output** panel) names the binary that the editor runs, its version and the reason, and says when no binary was found. Install the binary later, then run **oxabl: Restart Server**.
 
 ## Install the oxabl CLI
+
+> This step can be skipped when the extension handles the installation. It is here for older versions of the extension (pre v0.17.0) that did not come bundled with the binary.
 
 When no `oxabl` binary is found, the extension asks when it starts, that is when you open an ABL file: "The oxabl CLI is not installed. Install it for the outline, breadcrumbs and Go to Symbol in ABL files." The buttons are **Install**, **Not Now** and **Don't Ask Again**. The prompt shows with or without an `oxabl.toml`.
 
