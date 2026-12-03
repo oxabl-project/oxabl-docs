@@ -15,9 +15,8 @@ npm ci
 npm run dev       # http://localhost:4321
 npm run build     # static build in dist/
 npm run lint:docs
-npm run skill:test   # the skill sync and check scripts
-npm run skill:check  # offline: is the vendored skill consistent with the pages?
-npm run skill:check:release  # is it the latest oxabl release's? (network)
+npm run version:check   # offline: does every pinned oxabl version match src/data/cli-version.json?
+npm run version:update  # set the newest oxabl release on the pages (network)
 ```
 
 The pages are in `src/content/docs/`. `demo/` holds the sample projects that the
@@ -34,6 +33,6 @@ hand: `npm run deploy`, with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` 
 
 MIT. See [LICENSE](LICENSE).
 
-## Skill sync
+## The oxabl version on the pages
 
-`.github/workflows/sync-skill.yml` syncs `src/skill/oxabl` to the latest oxabl release every day and opens or updates a PR on `bot/sync-skill`. Pushes and PRs made with `GITHUB_TOKEN` do not trigger CI, so the workflow then starts `deploy.yml` on the branch with `workflow_dispatch` (its deploy steps still run only on a push to `main`). The repository setting "Allow GitHub Actions to create pull requests" must be on.
+`.github/workflows/cli-version.yml` runs every night. It sets `src/data/cli-version.json` and the pinned versions on the pages to the newest `oxabl-v*` release, commits to `main`, and starts `deploy.yml` (a push made with `GITHUB_TOKEN` starts no workflow). The pinned forms are listed in `PINS` in `scripts/cli-version.mjs`. Write a new example in one of those forms, or add the form there, so it stays current.

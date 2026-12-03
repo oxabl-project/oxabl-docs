@@ -1,0 +1,52 @@
+name: CLI version
+
+# Keeps the oxabl version that the pages show at the newest release. A push made
+# with GITHUB_TOKEN starts no other workflow, so this one starts the deploy itself.
+on:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: cli-version
+
+jobs:
+  update:
+    name: Show the newest oxabl release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Update the pinned version
+        id: update
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/cli-version.mjs
+          node scripts/cli-version.mjs --check
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "version=$(node -p 'require("./src/data/cli-version.json").version')" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Commit and deploy
+        if: steps.update.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.update.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/data/cli-version.json src/content
+          git commit -m "chore(docs): show oxabl $VERSION"
+          git push origin HEAD:main
+          gh workflow run deploy.yml --ref main
