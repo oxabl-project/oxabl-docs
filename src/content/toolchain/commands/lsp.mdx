@@ -5,7 +5,9 @@ sidebar:
   order: 5
 ---
 
-`oxabl lsp` runs oxabl as a language server for ABL, speaking the Language Server Protocol over stdin and stdout. An editor starts it and talks to it; you don't run it by hand. It does the same work as [`check`](/toolchain/commands/check/) and [`format`](/toolchain/commands/format/), on the file you are editing, as you type. It needs no AVM and no database connection.
+`oxabl lsp` runs oxabl as a language server for ABL. It speaks the Language Server Protocol over stdin and stdout. An editor starts it and talks to it; you don't run it by hand.
+
+It does the same work as [`check`](/toolchain/commands/check/) and [`format`](/toolchain/commands/format/), on the file you're editing, as you type. It needs no AVM and no database connection. It runs natively on Windows, with no WSL.
 
 ```sh
 oxabl lsp
@@ -15,24 +17,43 @@ The command has no options.
 
 ## Use it in VS Code
 
-The [VS Code extension](/toolchain/vscode/) starts `oxabl lsp` for you, with the binary that it carries or finds. [Install](/toolchain/vscode/install/) says how to get it and which binary it runs, and [Settings](/toolchain/vscode/settings/) lists its settings.
+The [VS Code extension](/toolchain/vscode/) starts `oxabl lsp` for you, with the binary it carries or finds. [Install](/toolchain/vscode/install/) says how to get it and which binary it runs, and [Settings](/toolchain/vscode/settings/) lists its settings.
 
 ## Use it in another editor
 
-Any editor with a language server client can run it. Register the command `oxabl lsp` as the server for ABL files, over stdio. Zed, Helix, Neovim and others work this way; none has an oxabl extension yet, so you write the client configuration yourself.
+Any editor with a language server client can run it. Register the command `oxabl lsp` as the server for ABL files, over stdio. Zed, Helix, Neovim and others work this way. None has an oxabl extension yet, so you write the client configuration yourself.
 
 ## What it does
 
 | Feature | LSP request |
 | --- | --- |
 | Diagnostics while you type: syntax errors and lint findings, with the severities from `oxabl.toml` | `textDocument/publishDiagnostics` |
+| Quick fixes and source actions (keyword case, expand abbreviations, organize `USING`s, strip AppBuilder markup) | `textDocument/codeAction` |
 | Format document, so format on save | `textDocument/formatting` |
+| Format selection | `textDocument/rangeFormatting` |
 | Document outline, breadcrumbs, go to symbol in file | `textDocument/documentSymbol` |
 | Go to symbol in workspace | `workspace/symbol` |
-| Go to definition | `textDocument/definition` |
+| Go to definition and go to implementation | `textDocument/definition`, `textDocument/implementation` |
+| Find all references | `textDocument/references` |
+| Rename | `textDocument/rename` |
+| Call hierarchy and type hierarchy | `callHierarchy/*`, `typeHierarchy/*` |
+| Hover | `textDocument/hover` |
+| Completion and signature help | `textDocument/completion`, `textDocument/signatureHelp` |
+| Highlight other uses of a name | `textDocument/documentHighlight` |
 | Links on `{includes}`, `RUN` targets and `USING` names | `textDocument/documentLink` |
+| Folding and selection ranges | `textDocument/foldingRange`, `textDocument/selectionRange` |
+| Semantic highlighting | `textDocument/semanticTokens` |
+| Inlay hints | `textDocument/inlayHint` |
+| Code lenses: table effects (when the project enables strict database rules) and reference counts (when you turn them on) | `textDocument/codeLens` |
+| Dimmed inactive branches | `textDocument/inactiveRegions` |
 
-Text sync is incremental, and positions are UTF-16. The server also asks the editor to watch `.p`, `.w`, `.cls`, `.v`, `.i`, `.df` and `oxabl.toml` files, so it follows changes made outside the editor.
+The VS Code pages describe how each feature behaves: [Diagnostics](/toolchain/vscode/diagnostics/), [Editing](/toolchain/vscode/editing/) and [Navigation](/toolchain/vscode/navigation/). A client only gets the features it supports. Code lenses, semantic tokens and inlay hints need client support.
+
+### Positions and file watching
+
+Text sync is incremental. Positions are UTF-8 when the client offers it, and UTF-16 otherwise.
+
+The server asks the editor to watch `.i`, `.df`, `.pf`, `oxabl.toml` and `assemblies.xml` files, and every root source extension (`.p`, `.w`, `.cls` and `.v` by default). It follows changes made outside the editor.
 
 This is what a diagnostic looks like on the wire. For a program with one unused variable, the server answers a `didOpen` with:
 
@@ -90,7 +111,7 @@ Two cases turn both off:
 
 | Code | Meaning |
 | --- | --- |
-| `0` | The editor sent `shutdown` and `exit`. |
-| `1` | The connection closed before `initialize` or without `exit`, or the server hit an error. It says why on stderr, for example `oxabl lsp: the editor connection closed`. |
+| `0` | The editor sent `shutdown` and then `exit`. |
+| `1` | The editor sent `exit` without `shutdown`, the connection closed early, or the server hit an error. It says why on stderr, for example `oxabl lsp: the editor connection closed`. |
 
 The server logs to the editor through `window/logMessage`, and on stderr for the errors above.

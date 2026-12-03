@@ -72,15 +72,15 @@ direct: <operation> <table> <lock> <shape> @<line> [index=<name> (<why>)]
 | --- | --- |
 | operation | `read`, `create`, `update` or `delete`. |
 | table | A database table, `tt:<name>` for a temp-table, or `?:<name>` for a table oxabl can't resolve. |
-| lock | `no-lock`, `share-lock`, `exclusive-lock`, `share-lock(default)` when the statement names no lock phrase, or `n/a`. |
+| lock | `no-lock`, `share-lock`, `exclusive-lock`, `share-lock(default)` when the statement names no lock phrase, `n/a`, or `unknown(<reason>)` when oxabl can't tell. |
 | shape | `once`, `per-row` when the statement runs for each record of a loop around it, or `nested(N)` inside `N` nested record loops. |
-| `index=` | The index oxabl expects the compiler to pick, and why: `primary`, `unique-equality`, `equality`, `range`, `sort`, `use-index`, `contains` or `key-value`, with the ties it broke, whether it reads the whole index (`whole=true`) and how many leading fields have an equality match. `table-scan` and `rowid` are shown when the search uses no index. |
+| `index=` | The index oxabl expects the compiler to pick, and why: `primary`, `unique-equality`, `equality`, `range`, `sort`, `use-index`, `contains` or `key-value`, with the ties it broke, whether it reads the whole index (`whole=true`) and how many leading fields have an equality match. When the search uses no index, the line shows `(table-scan)` or `(rowid)` in place of `index=`. |
 
 The index is oxabl's estimate of what the compiler chooses, not something it read from the compiler. When it can't tell, the line ends with `(unknown:<reason>)` instead, such as `unknown-table` when no schema describes the table. A schema with the table's indexes is what makes the estimate possible.
 
-**`summary:`** says whether oxabl knows everything the unit does once its calls are followed. `complete` means every call was followed. `partial` means something wasn't, and each reason follows on its own `unknown:` line: `call:dynamic` for a `RUN VALUE(...)` or `DYNAMIC-FUNCTION`, `call:not-found` for a program no search path supplies, `call:handle`, `call:method` and others for a call whose target depends on a run-time object, and `unit:recovered-parse` when part of the file didn't parse. A unit that calls itself, directly or through others, adds `, recursive`.
+**`summary:`** says whether oxabl knows everything the unit does once its calls are followed. `complete` means every call was followed. `partial` means something wasn't, and each reason follows on its own `unknown:` line: `call:dynamic` for a `RUN VALUE(...)` or `DYNAMIC-FUNCTION`, `call:not-found` for a program no search path supplies, `call:handle`, `call:method` and others for a call whose target depends on a run-time object, `unit:recovered-parse` when part of the file didn't parse, and `bound` when a size limit stopped the analysis. A unit that calls itself, directly or through others, adds `, recursive`.
 
-**`transitive:`** is what the unit and everything it calls do together, one line per table, operation and lock. An effect that comes from a called program ends with `via <callee>`. A partial summary lists only what oxabl could follow, so it is a lower bound.
+**`transitive:`** is what the unit and everything it calls do together, one line per table, operation and lock. An effect that comes from a called program ends with `via <callee>`. A partial summary lists only what oxabl could follow, so it is a lower bound. Temp-tables don't appear in `transitive:` lines, and a table oxabl can't resolve shows as `?<name>`.
 
 ## Options
 
@@ -111,10 +111,14 @@ unit procedure reprice @3
   ...
 ```
 
-A line outside every procedure selects the main block. A line number that is zero or past the end of the file is an error:
+A line outside every procedure selects the main block. A line past the end of the file is an error, and so is `0`:
 
 ```text
 error: line is outside the file
+```
+
+```text
+error: line must be a positive integer
 ```
 
 ## JSON output
@@ -163,8 +167,8 @@ oxabl explain src/ship.p:1 --json
 | Code | Meaning |
 | --- | --- |
 | `0` | A report was printed, whatever it holds. `explain` describes a program; it isn't a gate. |
-| `2` | A file that can't be read, or a `:LINE` that isn't a positive number or is outside the file. |
-| `3` | Preprocessing failed, so there is nothing to describe. |
+| `2` | A file that can't be read, or a `:LINE` that is `0` or outside the file. |
+| `3` | Preprocessing failed, or no effects were produced, so there is nothing to describe. |
 | `4` | An internal error while analyzing the file. |
 | `6` | The JSON document couldn't be produced. |
 

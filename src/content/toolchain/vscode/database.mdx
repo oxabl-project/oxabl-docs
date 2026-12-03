@@ -7,8 +7,91 @@ sidebar:
 
 ## Database inlay hints
 
-Short labels in the code show the database facts that ABL does not show. `index <name>` after a search (with `WHOLE-INDEX` when no condition brackets the index) shows in every project, with no strict rule. A project whose `oxabl.toml` enables a rule of `strict.locks`, `strict.transactions` or `strict.access` (for example `enable = ["strict.locks"]` under `[workspace.lint]`) also gets `SHARE-LOCK` after a read that names no lock, and `transaction starts` / `transaction ends` and `<buffer> scope starts` / `<buffer> scope ends` around a transaction or a buffer scope that the compiler makes wider than the code shows. Hover a hint to see why and which rule reports it (the index hint has no rule). Each of these kinds shows only where its rule is on: lock hints need `default-lock` (LK001), scope hints `scope-widened` (TX005), transaction hints `implicit-transaction` (TX001) or `procedure-wide-transaction` (TX002). In an include, the hints come from the selected include context; without one, a hint that depends on the including file is left out, and the others say that an includer can change them. A fact that oxabl does not know gives no hint, for example in a file with an include that was not found (for the index hint, a read after that include), or a table that the schema does not have. Turn each kind off with the `oxabl.inlayHints.*` settings, or all hints with VS Code's `editor.inlayHints.enabled`. The hints need the schema under `[workspace.schema]`. The index hint costs one analysis of the file for each version of its text, also in a project with no strict rule.
+ABL doesn't show some database facts: the index a search uses, the lock a read takes, and where a transaction or a buffer scope starts and ends. The compiler decides them. oxabl shows them as short labels in the code.
+
+### What the hints show
+
+| Hint | Where | When it shows | Rule that enables it |
+| --- | --- | --- | --- |
+| `index <name>` | After the buffer name | A search where oxabl can tell which index is used. | None |
+| `index <name>, WHOLE-INDEX` | After the buffer name | The same, when no condition brackets the index. | None |
+| `SHARE-LOCK` | After the buffer name | A read that names no lock. | `default-lock` (LK001) |
+| `transaction starts` / `transaction ends` | Before and after the block | A block that is a transaction only because it updates the database, and a main block that is the transaction. | `implicit-transaction` (TX001) for a nested block, `procedure-wide-transaction` (TX002) for the main block |
+| `<buffer> scope starts` / `<buffer> scope ends` | Before and after the block | A buffer scope that a reference outside a `FOR` block widens to the procedure. | `scope-widened` (TX005) |
+
+The index hint shows in every project. The other kinds show only where `oxabl.toml` turns on their rule. A project that enables a rule from `strict.locks`, `strict.transactions` or `strict.access` gets them, for example:
+
+```toml
+[workspace.lint]
+enable = ["strict.locks"]
+```
+
+All hints need `diagnostics` on in `[workspace.features]`, and the schema under `[workspace.schema]`.
+
+Hover a hint to see why it's there and which rule reports it. The index hint has no rule.
+
+### When there is no hint
+
+oxabl shows nothing when it doesn't know the fact. You'll see no hint:
+
+- in a file with an include that wasn't found (for the index hint, only on reads after that include)
+- on a table the schema doesn't have
+- on a temp-table, for the lock, scope and transaction hints
+- on a lock, a `DO TRANSACTION` or a `DO FOR` scope that the code already writes
+- in a class file, for scope hints
+
+### Include files
+
+In an include, the hints come from the include context you selected. Without one, a hint that depends on the including file is left out, and the others say in their hover that an includer can change them.
+
+### Turning hints off
+
+| Setting | Turns off |
+| --- | --- |
+| `oxabl.inlayHints.index` | The index hint |
+| `oxabl.inlayHints.locks` | The lock hint |
+| `oxabl.inlayHints.scope` | The scope hints |
+| `oxabl.inlayHints.transactions` | The transaction hints |
+
+VS Code's `editor.inlayHints.enabled` turns off all hints.
+
+### Cost
+
+oxabl analyzes the file once for each version of its text, so the index hint costs one analysis even in a project with no strict rule.
+
+The design notes are in [inlay-hints.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/inlay-hints.md).
 
 ## ABL Schema view
 
-The Explorer has an **ABL Schema** view of the `.df` files that `[workspace.schema]` in `oxabl.toml` names, with no database connection: each file is a database, with its tables, their fields and indexes, and its sequences. The filter button (or **oxabl: Filter Schema**) keeps the tables and fields whose name, label or description holds the text, and a table also by its dump name; it ignores case. Click a field, index or sequence to open the `.df` at its `ADD` line. The context menu has **Open in .df**, **Copy Name** and **Copy table.field**. The icon on a table opens a page with its fields and indexes. The view follows changes of the `.df` files and of `oxabl.toml`, also outside the workspace folder. With no schema configured, the view says why. A warning above the tree names a schema directory without a `.df`, and a database with problems (an `UPDATE`, `DROP` or `RENAME` that oxabl does not apply, a field of an unknown table) shows them at its top.
+The Explorer has an **ABL Schema** view of the `.df` files that `[workspace.schema]` in `oxabl.toml` names. It needs no database connection.
+
+### What the tree shows
+
+- Each `.df` file is a database.
+- A database has its tables, with their fields and indexes, and its sequences.
+- Problems with a database show at the top of it. They include an `UPDATE`, `DROP` or `RENAME` that oxabl doesn't apply, and a field of an unknown table.
+
+With no schema configured, the view says why. A warning above the tree names a schema directory that has no `.df` file.
+
+The view follows changes to the `.df` files and to `oxabl.toml`, also outside the workspace folder.
+
+### Filter the tree
+
+The filter button, or **oxabl: Filter Schema**, keeps the tables and fields that match the text you type. It ignores case.
+
+| It matches | By |
+| --- | --- |
+| A table | Name, label, description or dump name |
+| A field | Name, label or description |
+
+### Open and copy
+
+| Action | Result |
+| --- | --- |
+| Click a field, index or sequence | Opens the `.df` at its `ADD` line |
+| **Open in .df** (context menu) | Opens the `.df` for a database, table, field, index, sequence or problem |
+| **Copy Name** (context menu) | Copies the name |
+| **Copy table.field** (context menu) | Copies the qualified name of a field |
+| **Show Table Details** (icon on a table) | Opens a page with the table's fields and indexes |
+
+The design notes are in [schema-browser.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/schema-browser.md).

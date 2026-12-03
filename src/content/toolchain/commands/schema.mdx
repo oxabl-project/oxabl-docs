@@ -11,7 +11,7 @@ sidebar:
 oxabl schema
 ```
 
-The command has no options and reads no files, so it prints the same schema from any directory. It's generated from the same definitions oxabl reads `oxabl.toml` with, so it lists every `[workspace]` and `[build]` key of the version you run, and it can't drift from what that version accepts. The output is a JSON Schema draft-07 document of about 45 KB. It starts like this:
+The command has no options and reads no files, so it prints the same schema from any directory. It's generated from the same definitions oxabl reads `oxabl.toml` with, so it lists every `[workspace]` and `[build]` key of the version you run, and it can't drift from what that version accepts. The output is a JSON Schema draft-07 document, about 50 KB. It starts like this:
 
 ```json
 {

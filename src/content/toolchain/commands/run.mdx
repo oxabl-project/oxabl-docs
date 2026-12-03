@@ -1,0 +1,88 @@
+---
+title: oxabl run
+description: Start an OpenEdge session for an ABL program with the PROPATH, databases and environment of your oxabl.toml, in batch, character or GUI mode.
+sidebar:
+  order: 10
+---
+
+`oxabl run` starts an OpenEdge session with the settings of the project. It uses the worker command, databases and environment you already set in `[build.workers]`, so you set them once. It builds the runtime PROPATH for you and starts a program, or one of the OpenEdge tools.
+
+```sh
+oxabl run [OPTIONS] [PROGRAM]
+```
+
+`PROGRAM` is a file below the workspace, or a name on the PROPATH. With no program, oxabl starts `[run].startup`.
+
+```sh
+oxabl run src/main.p
+oxabl run --mode character
+oxabl run --print-command src/main.p
+```
+
+On Unix the session replaces the `oxabl` process, so the terminal, signals and exit code are the session's own. On Windows, `oxabl run` starts the session as a child, waits for it and exits with its code. Ctrl+C reaches the session first.
+
+## Options
+
+| Option | Meaning |
+| --- | --- |
+| `--root <DIR>` | The workspace root. Defaults to the nearest directory above the current one that holds an `oxabl.toml`. |
+| `--config-overlay <FILE>` | A TOML file merged over `oxabl.toml`, as for [`oxabl build`](/toolchain/commands/build/). The `OXABL_BUILD_OVERLAY` environment variable does the same. |
+| `--mode <MODE>` | `batch`, `character` or `gui`. Overrides `[run].mode`. Can't combine with `--tool`. |
+| `--tool <TOOL>` | Opens an OpenEdge tool instead of a program: `dictionary`, `editor`, `proenv` or `appbuilder`. Can't combine with `PROGRAM`. |
+| `--print-command` | Prints the command and the environment it adds, and starts nothing. |
+| `--json` | With `--print-command`, prints one JSON document. An editor can use it to start the command in its own terminal. |
+
+## Modes
+
+| Mode | Session |
+| --- | --- |
+| `batch` | The default. No terminal screen: output goes to standard output (`-b`). |
+| `character` | The character client. It needs a terminal. |
+| `gui` | The graphical client, `prowin.exe`. Windows only: on another system it's a usage error. |
+
+On Windows, the Data Dictionary and the Procedure Editor open as graphical tools, and the AppBuilder runs only there.
+
+## The `[run]` table
+
+Set these keys in `oxabl.toml`:
+
+```toml
+[run]
+mode = "batch"
+startup = "main.p"
+parameters = ["-param", "demo"]
+command = []
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `mode` | `batch` | The kind of session. `--mode` overrides it. |
+| `startup` | none | The program to run when you name none. |
+| `parameters` | `[]` | Startup parameters that follow the program. |
+| `command` | `[]` | The whole command, for a session that can't come from the worker command (a container exec that needs a terminal, for one). Placeholders: `{root}`, `{propath}`, `{program}`. `mode` and `parameters` are then up to the command. |
+
+With `command` empty, oxabl derives the command from `[build.workers].command`. With no worker command, it uses `_progres` from `$DLC/bin`, or the one on your `PATH`. The databases come from what the command already connects, such as its `.pf` file.
+
+## PROPATH
+
+The session gets its PROPATH in the `PROPATH` variable. The order is:
+
+- the r-code directory (`[build].output`, unless `rcode` is `beside-source`)
+- `root_relative_include_paths`, relative to the directory of the program
+- each `include_paths` entry
+- the entries of the `PROPATH` in your environment
+
+oxabl warns, and still runs, when the r-code the PROPATH reaches first for your program is older than its source. Run `oxabl build` first.
+
+On Windows the PROPATH is comma-separated, so an entry that contains a comma is a usage error.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 2 | Usage or configuration error. For example `gui` mode or `--tool appbuilder` on Linux. |
+| 3 | OpenEdge isn't installed or oxabl can't find it. Install it and set `DLC`, or name the command. |
+
+Any other exit code is the session's own. With `--print-command`, the command exits 0 when it prints the command.
+
+The design notes are in [config.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/build-tool/config.md).

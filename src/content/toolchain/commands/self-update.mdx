@@ -1,0 +1,52 @@
+---
+title: oxabl self-update
+description: Check for a newer oxabl release for ABL and OpenEdge projects and install it, for binaries put in place by the install script. Flags and exit codes.
+sidebar:
+  order: 11
+---
+
+`oxabl self-update` checks for a newer oxabl release and installs it over the running binary. It only works on a binary the install script put in place. The command doesn't appear in `oxabl --help`.
+
+```sh
+oxabl self-update [--check [--json]]
+```
+
+```sh
+oxabl self-update --check
+oxabl self-update
+```
+
+## Which installs it updates
+
+`scripts/install.sh` (Linux) and `scripts/install.ps1` (Windows) write an install record, `install.json`, in `${XDG_DATA_HOME:-~/.local/share}/oxabl`. A binary is managed when that record names its path. On any other binary, `self-update` exits 2 and tells you to update it the way you installed it.
+
+A binary bundled in the VS Code extension updates with the extension.
+
+After an update, oxabl refreshes any agent skill copies you installed with [`oxabl skill`](/toolchain/commands/skill/). It never creates one.
+
+## Options
+
+| Option | Meaning |
+| --- | --- |
+| `--check` | Installs nothing. Prints whether a newer release exists. Works on any install, and says whether it's managed. |
+| `--json` | With `--check`, prints the answer as JSON. |
+
+The JSON has four keys:
+
+```json
+{"installed":"6.1.0","latest":"6.2.0","update":true,"managed":true}
+```
+
+## Automatic check
+
+A managed binary also checks in the background and installs a newer release. The check starts when `oxabl lsp` starts, and after `check`, `format`, `fix`, `rename` and `build`. It runs at most once a day. After a failure it waits 15 minutes, then doubles the wait up to a day. It never delays the command that started it. Its log is `update.log` in `${XDG_STATE_HOME:-~/.local/state}/oxabl`.
+
+To turn the automatic check off, set `CI` or `OXABL_NO_SELF_UPDATE` to any value. Both only affect the automatic check. A manual `oxabl self-update` still runs.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Up to date, updated, or `--check` answered. |
+| 2 | The binary isn't managed by the installer, or this build of oxabl has no self-update. |
+| 3 | The check couldn't be completed: no network, a failed API call, an incomplete release, a failed verification, or another check already running. |

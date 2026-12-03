@@ -61,7 +61,7 @@ name = "acme"
 include_paths = ["src"]
 ```
 
-`include_paths` are relative to `oxabl.toml` and searched in order, first match wins, like a `PROPATH`. oxabl looks for `oxabl.toml` in the directory you check and in every directory above it, so `oxabl check .` run in `src/orders` uses this file too.
+`include_paths` are relative to `oxabl.toml` and searched in order, first match wins, like a `PROPATH`. oxabl looks for `oxabl.toml` in the directory you check and in every directory above it, so `oxabl check .` run in `src/orders` uses this file too. For a one-off run, `-I src` (`--include-path`) does the same without a file.
 
 ```sh
 oxabl check src

@@ -5,50 +5,135 @@ sidebar:
   order: 6
 ---
 
+The extension runs `oxabl build` for each folder that has an `oxabl.toml` with `[build.workers].command` and a place for the r-code: `[build].output`, or `[build].rcode = "beside-source"`. It uses the local and the remote build cache, so a folder someone else built needs few compiles.
+
+The remote cache doesn't run on Windows. Builds there use the local cache only.
+
 ## Build on open and on save
 
-With an `oxabl.toml` that has `[build.workers].command` and `[build].output` (or `[build].rcode = "beside-source"`), the extension runs `oxabl build` for that folder. The build uses the local and the remote cache of `oxabl build`, so a folder that someone else built needs few compiles.
+### When a build runs
 
-- It builds once when the folder opens, and shows one notification when that first build ends: "oxabl build finished: 450 units, 82% from cache (370 local, 0 remote), 80 compiled in 1m 12s". It tells this once for each project; a later window and later builds show only the status bar. A first build that fails shows its error in every window.
-- It builds again when you save a file, and when a `.p`, `.w`, `.cls`, `.i`, `.v` or `.df` file, `oxabl.toml` or `.oxabl/cache.toml` changes on disk. So an agent, a `git checkout` or another tool that edits files also starts a build. Changes in the output and state directories of the build, in `.git`, and of `.r` files start nothing.
-- A burst of changes gives one build. The build waits for `oxabl.build.debounce` milliseconds of quiet (at most 5 seconds from the first change; file events from disk wait a little longer, because VS Code hands them over in batches). At most one build runs for a folder. A change while a build runs stops that build once (`SIGINT`, the same as Ctrl+C) and starts one new build after the burst. The newest change always wins.
-- The extension starts `oxabl build` with `--yield`. If you start `oxabl build` in a terminal while the extension builds, your build stops the extension's build and the extension builds again after yours. A build that you start without `--yield` is never stopped. Two windows on one folder do not stop each other: the build of the second window waits for the first, then finds its work up to date.
-- A folder builds only when `oxabl build --print-config --json` shows `build.workers.command` and a place for the r-code: `build.output`, or `build.rcode = "beside-source"`. The extension reads this again when `oxabl.toml` changes. When the CLI cannot read `oxabl.toml` (for example, a CLI that is older than a key in it), an error notification gives the reason and the folder does not build. Update the extension before the CLI.
-- With `build.rcode = "beside-source"`, each build writes a `.r` file beside each source. A `.r` file starts no build. VS Code itself still watches these files and shows them in the Explorer. To stop that, add `**/*.r` to the settings `files.watcherExclude` and `files.exclude`:
+- When the folder opens. One notification shows when this first build ends, for example "oxabl build finished: 450 units, 82% from cache (370 local, 0 remote), 80 compiled in 1m 12s". It shows once for each project. Later windows and later builds show only the status bar. A first build that fails shows its error in every window.
+- When you save a file.
+- When a `.p`, `.w`, `.cls`, `.i`, `.v` or `.df` file, `oxabl.toml` or `.oxabl/cache.toml` changes on disk. An agent, a `git checkout` or any other tool that edits files starts a build too.
+
+Changes to `.r` files, to the build's output and state directories, and to `.git` start nothing.
+
+To turn automatic builds off, set `oxabl.build.enable` to `false`. The commands below still work.
+
+### Bursts of changes
+
+A burst of changes gives one build. The build waits until `oxabl.build.debounce` milliseconds (default 500) pass with no change, and never longer than 5 seconds after the first change. Changes that come from disk wait a little longer, because VS Code delivers them in batches.
+
+At most one build runs for a folder. A change while a build runs stops that build (as `Ctrl+C` does) and starts one new build after the burst. The newest change wins.
+
+### Building in a terminal
+
+The extension starts `oxabl build` with `--yield`. If you run `oxabl build` in a terminal while the extension builds, yours stops the extension's build. The extension builds again after yours. A build you start without `--yield` is never stopped. A build that has `--yield` is stopped only by a newer build that doesn't. The extension's builds wait for it instead.
+
+Two windows on one folder don't stop each other. The second window's build waits for the first, then finds its work up to date.
+
+### When a folder doesn't build
+
+A folder builds only when `oxabl build --print-config --json` shows `build.workers.command` and a place for the r-code. The extension reads this again when `oxabl.toml` changes.
+
+If the CLI can't read `oxabl.toml` (for example, the CLI is older than a key in the file), an error notification gives the reason and the folder doesn't build. Update the extension before the CLI.
+
+No build runs in a folder you haven't trusted (**Workspaces: Manage Workspace Trust**), because a build runs the worker command from `oxabl.toml`. The build starts when you grant trust. The settings `oxabl.server.path` and `oxabl.build.args` aren't read from an untrusted folder.
+
+### Settings
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `oxabl.build.enable` | `true` | Build on open and on file changes. |
+| `oxabl.build.debounce` | `500` | Milliseconds of quiet before a build starts. |
+| `oxabl.build.args` | `[]` | Extra arguments for `oxabl build`, for example `["--config-overlay", "/path/overlay.toml"]`. Also used when the extension reads the build setup. |
+
+### R-code beside the source
+
+With `build.rcode = "beside-source"`, each build writes a `.r` file beside each source. A `.r` file starts no build. VS Code still watches these files and shows them in the Explorer. To stop that, add `**/*.r` to `files.watcherExclude` and `files.exclude`:
 
 ```json
 "files.watcherExclude": { "**/*.r": true },
 "files.exclude": { "**/*.r": true }
 ```
 
-The `.gitignore` of the project must ignore `*.r`. oxabl does not write a `.gitignore` into the source directories. - No build runs in a folder that you did not trust (**Workspaces: Manage Workspace Trust**), because a build runs the worker command from `oxabl.toml`. The build starts when you grant trust. The settings `oxabl.server.path` and `oxabl.build.args` are not read from an untrusted folder.
+Your project's `.gitignore` must ignore `*.r`. oxabl doesn't write a `.gitignore` into source directories.
 
-The status bar item on the left shows the state. While a build runs, a spinner turns next to it:
+## Build status
+
+The status bar item on the left shows the state. A spinner turns next to it while a build runs.
 
 | Item | Meaning |
 | --- | --- |
-| `oxabl: preparing` | The build starts. |
-| `oxabl 120/450 · 97% cached` | Units done (from a cache or compiled) of the units this build rebuilds, and the share of the workspace that needs no compile: units up to date plus units a cache gave, rounded down, so 100% means nothing compiles. The tooltip says how many units this build rebuilds and how many of the workspace were up to date before it. For the first build of a large project (no unit up to date, 500 units or more) it also says that the build can take 10 minutes or more and that later builds compile only what changed. It does not change while units finish, so it stays readable. |
+| `oxabl: preparing` | The build is starting. |
+| `oxabl 120/450 · 97% cached` | Units done (from a cache or compiled) out of the units this build rebuilds, and the share of the workspace that needs no compile. That share counts units already up to date plus units a cache gave, rounded down, so 100% means nothing compiles. The tooltip says how many units this build rebuilds. For the first build of a large project (no unit up to date, 500 units or more) it also says the build can take 10 minutes or more and later builds compile only what changed. |
 | `oxabl` with a check mark | The build succeeded. It hides after 3 seconds. |
 | `oxabl: 2 failed` | Units failed. It stays until the next successful build. Click it to open the Problems view. |
-| warning | The build could not run (exit code 2, 3 or other). The tooltip has the first line of its error output. Click it to open the build log. |
-| `oxabl: build running elsewhere` | Another process took over the workspace. The extension builds again when it is done. |
+| warning | The build couldn't run (exit code 2, 3 or other). The tooltip has the first line of its error output. Click it to open the build log. |
+| `oxabl: build running elsewhere` | Another process took over the workspace. The extension builds again when it's done. |
 
-The compiler messages of each unit show in the Problems view, as the source `oxabl build`. A build replaces the messages of the units it compiles and clears those of the units it took from a cache. A build that you cancel keeps the messages of the units it did not reach. A configuration error (exit code 2) also shows an error message with **Show Build Log**.
+### Problems
 
-A unit without a compile key compiles at every build, and no cache holds it. The report of each build (`--report`) says which units have none. When the reason names a setting that is missing, such as `[workspace.sources].dlc`, or when a tenth of the workspace has no key, one warning names the count and the reason. It shows once for each project and reason, not at every start of VS Code: the setup of the project is not complete. A unit of encrypted source has a key from every file below the workspace root and below the `$DLC` directories of its PROPATH, so a change of any file there compiles it again. A few encrypted units with no key (for example when a directory cannot be listed) show only in the tooltip and the build log. The variables of a login profile reach the build only through VS Code: after you change `OXABL_DLC_SOURCES`, start VS Code again from a session that has it.
+Compiler messages for each unit show in the Problems view, with the source `oxabl build`.
 
-A build starts one worker for each CPU, at most 8. To use every core, set `count` in `oxabl.toml`, or pass `--workers` for your machine only with `"oxabl.build.args": ["--workers", "16"]`:
+- A build replaces the messages of the units it compiles and clears those of units it took from a cache.
+- A build you cancel keeps the messages of the units it didn't reach.
+- A build with failed units shows an error notification with **Show Problems**.
+- A configuration error (exit code 2) shows an error message with **Show Build Log**.
+
+### Units with no compile key
+
+A unit without a compile key compiles at every build, and no cache holds it. The report of each build (`--report`) lists these units.
+
+One warning names the count and the reason when the reason is a missing setting, such as `[workspace.sources].dlc`, or when a tenth of the workspace has no key. Your project setup isn't complete in that case. The warning shows once for each project and reason, not at every start of VS Code.
+
+A unit of encrypted source has a key from every file below the workspace root and below the `$DLC` directories of its PROPATH. A change to any file there compiles it again. A few encrypted units with no key (for example, when a directory can't be listed) show only in the tooltip and the build log.
+
+Variables from a login profile reach the build only through VS Code. After you change `OXABL_DLC_SOURCES`, start VS Code again from a session that has it.
+
+### Workers
+
+A build starts one worker for each CPU, at most 8. To use more, set `count` in `oxabl.toml`:
 
 ```toml
 [build.workers]
 count = 16
 ```
 
-Each worker is one OpenEdge batch client with its own database connections, so the databases must accept that many more connections.
+To change it for your machine only, pass `--workers` in your settings:
 
-The commands **oxabl: Build**, **oxabl: Cancel Build** and **oxabl: Show Build Log** do what their names say. The build log is the output channel `oxabl build`.
+```json
+"oxabl.build.args": ["--workers", "16"]
+```
+
+Each worker is one OpenEdge batch client with its own database connections. The databases must accept that many more connections.
+
+### Commands
+
+| Command | Effect |
+| --- | --- |
+| **oxabl: Build** | Starts a build now, without the debounce. |
+| **oxabl: Cancel Build** | Stops the running build. |
+| **oxabl: Show Build Log** | Opens the `oxabl build` output channel. |
 
 ## Compile views and check syntax
 
-These commands compile the active ABL file on the AVM worker that `[build.workers]` of `oxabl.toml` starts, with no r-code: **oxabl: Show Compiler Listing**, **Show Debug Listing**, **Show XREF (Text)**, **Show XREF (XML)** and **Show Preprocessed Source** open the result in a read-only editor beside the file. In an XREF, each line that names a source line is a link to it. **oxabl: Check Syntax with the Compiler** shows the messages of the compiler in the Problems panel, from the source `oxabl-compiler`, next to the diagnostics of oxabl. The compiler reads the text of the editor, so an unsaved edit counts, and a message in an include file is placed in the include file. The commands need a trusted workspace and a worker command in `oxabl.toml`. See [compile-views.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/compile-views.md).
+These commands compile the active ABL file, with no r-code, on the AVM worker that `[build.workers]` in `oxabl.toml` starts.
+
+| Command | Result |
+| --- | --- |
+| **oxabl: Show Compiler Listing** | The compiler listing, in a read-only editor beside the file. |
+| **oxabl: Show Debug Listing** | The debug listing, in the same way. |
+| **oxabl: Show XREF (Text)** | The XREF as text. |
+| **oxabl: Show XREF (XML)** | The XREF as XML. |
+| **oxabl: Show Preprocessed Source** | The source after the preprocessor. |
+| **oxabl: Check Syntax with the Compiler** | The compiler's messages in the Problems panel, with the source `oxabl-compiler`, next to oxabl's own diagnostics. |
+
+In an XREF, each line that names a source line links to it.
+
+The compiler reads the text of the editor, so an unsaved edit counts. A message in an include file is placed in the include file.
+
+The commands need a trusted workspace and a worker command in `oxabl.toml`.
+
+The design notes are in [compile-views.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/compile-views.md).

@@ -6,9 +6,23 @@ sidebar:
   label: oxabl.toml reference
 ---
 
-`oxabl.toml` holds a project's settings. Put it at the root of the project. Every command looks for it in the directory it works on and in each directory above it, and uses the first one it finds. Paths in the file are relative to the file.
+`oxabl.toml` holds a project's settings. Put it at the root of the project. Every command looks for it in the directory it works on and in each directory above it, and uses the first one it finds. Paths in the file are relative to the file, unless a key says it takes a host path.
 
 Every table is optional except `[workspace]`, which needs a `name`. A key you leave out takes its default.
+
+| Table | What it holds |
+| --- | --- |
+| [`[workspace]`](#workspace) | The project name and the settings below. |
+| [`[workspace.sources]`](#workspacesources) | Where your code is and how it's read. |
+| [`[workspace.libraries]`](#workspacelibraries) | The class packages of procedure libraries. |
+| [`[workspace.schema]`](#workspaceschema) | The `.df` schema files. |
+| [`[workspace.preprocessor]`](#workspacepreprocessor) | The compile environment that `&IF` reads. |
+| [`[workspace.lint]`](#workspacelint) | Which lint rules run, and at what severity. |
+| [`[workspace.style]`](#workspacestyle) | How `oxabl format` lays out code. |
+| [`[workspace.features]`](#workspacefeatures) | Turns diagnostics or formatting off. |
+| [`[build]`](#build) | How `oxabl build` stores state, compiles and starts workers. |
+| [`[run]`](#run) | What differs when `oxabl run` starts a session for you. |
+| [`[dotnet]`](#dotnet) | Where the catalog of .NET types comes from. |
 
 ```toml title="oxabl.toml"
 [workspace]
@@ -44,6 +58,8 @@ Parsing is strict: a key oxabl doesn't know, or a value of the wrong type, is an
 
 - `oxabl check` refuses to run and exits `2`, so a mistake can't turn into a pass.
 - `oxabl format` does the same: it exits `2` and writes nothing. `--style` skips the file.
+- `oxabl build` also exits `2`.
+- `oxabl analyze`, `oxabl explain`, the language server and the daemon print the error as a warning and use the defaults.
 
 ```text
 error: failed to parse oxabl.toml: TOML parse error at line 1, column 1
@@ -69,14 +85,16 @@ Where oxabl finds your code, and how it reads it.
 
 | Key | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `include_paths` | list of paths | `[]` | Where to look for include files, classes and `RUN` targets, in order. The first match wins, like a `PROPATH`. `-I` on the command line adds to it. |
+| `include_paths` | list of paths | `[]` | Where to look for include files, classes and `RUN` targets, in order. The first match wins, like a `PROPATH`. `-I` paths on the command line are searched before these. Two entries have a special meaning: `$DLC` or `$DLC/<dir>` is a directory under `dlc`, and `$LIB:<name>` names a procedure library from `[build.libraries]`. oxabl doesn't search a library, because it holds r-code. |
+| `dlc` | path, or unset | unset | The directory on this machine that holds the include sources of your OpenEdge installation, for `$DLC` entries in `include_paths`. Without it, includes under a `$DLC` entry don't resolve. The environment variable `OXABL_DLC_SOURCES` overrides it. A path that differs between machines belongs there rather than in a committed file. |
 | `root_relative_include_paths` | list of paths | `[]` | Paths searched first, relative to the directory of each program. `[".", "rf"]` makes a program in `src/app` search `src/app` and `src/app/rf` before `include_paths`. |
 | `root_extensions` | list of strings | `["p", "w", "cls", "v"]` | The extensions a directory walk checks, without the dot, in any case. The list replaces the default, so keep the ones you still need. `i` is refused with a warning, because an include file is never checked on its own. |
 | `run_extensions` | list of strings | `["p", "w"]` | The extensions tried, in order, for a `RUN` target written without one (`RUN post-order`). |
 | `case_insensitive_lookup` | boolean | `false` | Also finds a file whose name differs in case from the one in the source, such as `RUN lib/shiporder.p` for `lib/ShipOrder.p`. For a tree written on Windows and checked on Linux. It costs more on every miss. |
 | `encoding` | `"utf-8"`, `"windows-1252"` or `"iso-8859-1"` | `"utf-8"` | How every file is decoded: programs, includes, classes and `.df` files. `oxabl format` writes a file back in the same encoding. A file with a UTF-8 byte order mark is always read as UTF-8. |
 | `fallback_encoding` | same values, or unset | unset | With `encoding = "utf-8"`, the encoding for a file that isn't valid UTF-8. For a tree that mixes the two. |
-| `directories` | list of paths | `[]` | Accepted, but no command reads it today. `oxabl check` checks the path you give it. |
+| `exclude` | list of globs | `[]` | Files and directories that no directory walk reads, relative to `oxabl.toml` and written with `/`. `*` stays in one directory, `**` crosses directories, and a directory matches every file under it. `oxabl check`, `oxabl check --watch`, `oxabl format`, the language server, the class listing and `oxabl build` all apply it. A file you name on the command line is still read. |
+| `directories` | list of paths | `[]` | The directories `oxabl build` walks for programs to compile. Empty means the whole workspace root. A path that isn't a directory is a build error. `oxabl check` and `oxabl format` use the path you give them, not this key. |
 
 `encoding` also accepts `utf8`, `cp1252` and `latin1`. Without an `encoding` that fits, a single-byte file can't be read:
 
@@ -91,6 +109,24 @@ src/app/caller.p:2:5: error[LINT0001]: undefined symbol `lib/missing.p`: no file
     2 | run lib/missing.p.
   help: check `[workspace.sources].include_paths` in `oxabl.toml`, or pass the directory with `-I`; oxabl only searches the paths it is given
 ```
+
+## `[workspace.libraries]`
+
+A `$LIB:<name>` entry in `include_paths` names a procedure library. It holds r-code, so oxabl can't see which classes are in it. Declare the class packages a library holds, and oxabl treats those packages as external instead of staying silent about every class it can't find.
+
+```toml
+[workspace.libraries]
+acme-util = { packages = ["Acme.Util"] }
+procs = { packages = [] }
+```
+
+Each key is the library's name in `[build.libraries]`. A library with only procedures declares `packages = []`.
+
+| Key | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `packages` | list of strings | `[]` | Class package prefixes the library holds, such as `"Acme.Util"`. A trailing `.` is optional. An empty or blank entry leaves the library undeclared. |
+
+A library with no declaration keeps class findings quiet, because oxabl can't rule out that the library holds the class.
 
 ## `[workspace.schema]`
 
@@ -165,7 +201,7 @@ Settings apply lowest first: the rule's default, then `[workspace.lint]`, then e
 | --- | --- | --- | --- | --- |
 | `LINT0001` | `undefined-symbol` | `default` | error | A name that resolves to nothing in scope. |
 | `LINT0002` | `unused-variable` | `default` | warning | A variable or parameter that nothing references. |
-| `LINT0003` | `unknown-table-or-field` | `default` | warning | A table, field or sequence the loaded schema doesn't declare. |
+| `LINT0003` | `unknown-table-or-field` | `default` | warning | A field or sequence the loaded schema doesn't declare. A table named only in a record phrase (`FOR EACH`, `FIND`, `DEFINE BUFFER ... FOR`) isn't checked. |
 | `LINT0004` | `type-mismatch-assignment` | `default` | warning | An assignment whose value type doesn't fit the target. |
 | `LINT0005` | `block-var-used-outside` | `default` | info | A block-defined variable read outside its block before it's set. |
 | `LINT0006` | `assigned-but-never-read` | `default` | warning | A variable that's written but never read. |
@@ -181,7 +217,7 @@ Settings apply lowest first: the rule's default, then `[workspace.lint]`, then e
 | `TX005` | `scope-widened` | `strict.transactions` | warning | A reference outside a `FOR` block that raises the block's buffer scope to the procedure. |
 | `TX006` | `missing-no-undo` | `strict.transactions` | warning | A variable, parameter, temp-table or property defined without `NO-UNDO`. |
 | `LK001` | `default-lock` | `strict.locks` | warning | A database read with no lock phrase, which takes `SHARE-LOCK`. |
-| `LK002` | `lock-outlives-transaction` | `strict.locks` | warning | A record still locked after its transaction, because the buffer's scope is wider. |
+| `LK002` | `lock-outlives-transaction` | `strict.locks` | warning | A record still `SHARE-LOCK`ed after its transaction, because the buffer's scope is wider. |
 | `LK003` | `lock-upgrade-in-loop` | `strict.locks` | warning | A `NO-LOCK` read upgraded to `EXCLUSIVE-LOCK` on every iteration of a loop. |
 | `DB001` | `find-in-loop` | `strict.access` | warning | A `FIND` or `CAN-FIND` that runs once per row of a `FOR EACH` or query loop. |
 | `HD001` | `handle-not-deleted` | `strict.handles` | warning | A dynamic object that some path loses without deleting it. |
@@ -193,8 +229,9 @@ Settings apply lowest first: the rule's default, then `[workspace.lint]`, then e
 | `NL002` | `unknown-propagation` | `strict.nulls` | warning | A possibly unknown variable in arithmetic that's stored or displayed. |
 | `NL003` | `field-after-failed-find` | `strict.nulls` | warning | A buffer field used after a `FIND ... NO-ERROR` that may have failed, with no `AVAILABLE` test. |
 | `NL004` | `nullable-db-field` | `strict.nulls` | warning | A database field that starts at `?` and isn't mandatory, used without a test for `?`. |
+| `NL005` | `missing-return` | `strict.nulls` | warning | A method or function with a return type that can end, or `RETURN`, without a value. |
 
-The `strict.locks`, `strict.transactions` (except `TX003`, `TX004` and `TX006`) and `strict.access` rules report only on tables in the loaded schema, so they're quiet without one.
+The `strict.locks`, `strict.transactions` (except `TX003`, `TX004` and `TX006`) and `strict.access` rules report only on tables in the loaded schema, so they're quiet without one. `NL004` needs a schema too.
 
 ## `[workspace.style]`
 
@@ -263,3 +300,135 @@ The other keys are accepted and validated, so a style file written for them work
 | `wrap_long_lines` | boolean | `true` |
 
 To enforce `NO-UNDO` today, use the lint rule `TX006` (`missing-no-undo`) instead of `require_no_undo`.
+
+## `[workspace.features]`
+
+Turns whole features off for a project. Both are on by default, and an unknown key is an error.
+
+| Key | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `diagnostics` | boolean | `true` | Every finding oxabl reports for a source file (parse, preprocessor, semantic and lint), the dimming of inactive branches, the database effect lenses, the inlay hints and the quick fixes. In `oxabl check`, `false` turns the findings off. |
+| `format` | boolean | `true` | Formatting, including format on save. In `oxabl check`, `false` turns the format-drift check off. `oxabl format` refuses to run, exits `2` and writes nothing (`--style` skips this switch). |
+
+With both `false`, `oxabl check` has nothing to check and exits `2`. A client that can't read `oxabl.toml` treats both as `false`.
+
+## `[build]`
+
+How `oxabl build` keeps its state, compiles and starts workers. The [`oxabl build`](/toolchain/commands/build/) page covers the flags and the common flows. `oxabl build --print-config` prints every setting with its value and where it came from.
+
+The tables below take their paths relative to `oxabl.toml`, unless a key says it's a host path. A duration is an integer and a unit, such as `"90s"`, `"10m"` or `"1h"`. A size is an integer and a unit: `KiB`, `MiB`, `GiB` or `TiB`, such as `"20GiB"`.
+
+```toml
+[build]
+output = "build/r"
+
+[build.workers]
+command = ["_progres", "-b", "-q", "-pf", "build.pf", "-p", "{program}"]
+```
+
+| Key | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `output` | path | `""` | Where the r-code goes. Required when `rcode` is `"directory"`, must be under the workspace root, and must be empty at the first build: oxabl owns it and deletes files it didn't write. Must be unset when `rcode` is `"beside-source"`. |
+| `rcode` | `"directory"` or `"beside-source"` | `"directory"` | `"directory"` writes r-code below `output`. `"beside-source"` writes it next to each source (`a/x.p` gives `a/x.r`). Setting both `output` and `"beside-source"` is an error. |
+| `state` | path | `".oxabl/build"` | The state directory, under the workspace root. |
+| `store` | path | `""` | A host directory that holds only `state.db`, for a root on a network file system. Empty keeps it in `state`. |
+| `exclude` | list of globs | `[]` | Files that aren't compile units. Same rules as `[workspace.sources].exclude`, which applies to the build too. |
+| `libraries` | table | `{}` | Procedure libraries outside the root and outside `$DLC`: a name, and the library's path as the worker sees it. `include_paths` refers to one as `$LIB:<name>`. |
+| `external_packages` | table of lists | `{ "OpenEdge." = ["$DLC"], "Progress." = ["$DLC"] }` | Class name prefix to the library entries that supply it. |
+| `encrypted_reads` | table of lists | `{}` | For an encrypted file (path from the root), the files it reads. `[]` says it reads none. The build trusts the list, and an overlay can't set it. |
+
+A key whose name contains `password`, `passwd`, `secret`, `token`, `apikey`, `privatekey`, `accesskey` or `credential` is refused at any depth, so `[build.workers.env]` can't hold a secret. The remote cache's own settings aren't in `oxabl.toml`: they live in `.oxabl/cache.toml`.
+
+### `[build.workers]`
+
+| Key | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `command` | list of strings | `[]` | The command that starts one worker. Required to build: without it `oxabl build` exits `2`. It may use `{program}`, `{root}`, `{worker}` and `{build}`. |
+| `root` | string | the host root | The workspace root as the worker sees it, for a worker in a container. |
+| `count` | integer | CPU count, at most 8 | The number of workers. `--workers` overrides it. |
+| `start_timeout` | duration | `"60s"` | How long one worker may take to start. |
+| `unit_timeout` | duration | `"10m"` | How long one program may take to compile. |
+| `cancel_grace` | duration | `"30s"` | How long busy workers get to finish after a cancel. |
+| `env` | table of strings | `{}` | Extra environment variables for the command. The values are logged, so never put a secret here. |
+| `startup` | string | unset | An ABL program each worker runs once, after it starts and before its first compile, to set up the session, such as a `CREATE ALIAS`. A path from the worker root, ASCII only. A failing program, or one that prints an error message, fails the worker. A program that isn't a source file below the root leaves every unit without a compile key, so nothing is cached. |
+
+A worker on Windows (`_progres.exe`) needs `opsys = "WIN32"` in `[workspace.preprocessor]`, because that key defaults to `"UNIX"` on every system. Without it, the build stops when oxabl and the worker disagree on a predefined name.
+
+### `[build.outputs]`
+
+Directories for the optional compiler output, each under the workspace root and owned by oxabl. An empty path turns an output off.
+
+| Key | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `xref` | path | `""` | Where the cross-reference files go. |
+| `xref_format` | `"xml"` or `"text"` | `"xml"` | `"xml"` writes `XREF-XML`, `"text"` writes `XREF`. |
+| `debug_list` | path | `""` | Where the debug listings go. |
+| `listing` | path | `""` | Where the compiler listings go. |
+
+### `[build.compile]`
+
+The options of the `COMPILE` statement.
+
+| Key | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `min_size` | boolean | `false` | `MIN-SIZE`. |
+| `generate_md5` | boolean | `false` | `GENERATE-MD5`. |
+| `stream_io` | boolean | `false` | `STREAM-IO`. |
+| `v6frame` | boolean | `false` | `V6FRAME`. |
+| `attr_space` | boolean | `false` | `ATTR-SPACE`. |
+| `languages` | list of strings | `[]` | The `LANGUAGES` list. |
+| `options` | list of strings | `[]` | Extra compile options, such as `"require-full-names"`. An option the AVM rejects makes every compile fail with the AVM's message. |
+
+### `[build.verify]`
+
+| Key | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `reads` | boolean | `true` | Reads the compiler's list of opened files and checks it. With `false`, nothing is written to a cache, in any mode. |
+| `imaging_budget` | integer | `30` | Paces the schema checks: they cost about `1 / (imaging_budget + 1)` of the build. `0` runs one whenever a set waits. |
+
+`batch_units` and `batch_interval` are still accepted so old files load, but they do nothing.
+
+### `[build.cache]`
+
+| Key | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `enabled` | boolean | `true` | Turns both caches on or off. |
+| `remote` | boolean | `true` if `.oxabl/cache.toml` exists, else `false` | Uses the remote cache. `true` without `.oxabl/cache.toml` is an error. The remote cache isn't available on Windows. |
+| `idle_timeout` | duration | `"30s"` | A fetch with no progress for this long ends. The keys not yet reported count as misses. |
+| `local` | path | the user cache directory | A host path for the shared local cache, used only in the `developer` cache mode. `OXABL_BUILD_CACHE_DIR` overrides it. |
+| `local_job_dir` | path | `""` | The per-job local cache directory for the `ci` and `read-only` cache modes. Empty means no local cache in those modes. |
+| `local_max_size` | size | `"20GiB"` | The local cache's size limit. |
+
+There's no `[build.cache.remote]` table. The keys `tenant`, `cache`, `owner_keys` and `min_roster_version` aren't accepted in `oxabl.toml`: only `.oxabl/cache.toml` sets them. See [the cache](/cache/).
+
+### Overlay
+
+`oxabl build --config-overlay <file>` (or `OXABL_BUILD_OVERLAY`) merges a TOML file over `oxabl.toml` for one run, for values that differ between machines. It may set `[workspace]` `name`, `[workspace.sources]`, `[workspace.preprocessor]`, `[workspace.schema]`, the `[build]` tables and `[run]`. Any other table is an error that exits `2`.
+
+## `[run]`
+
+What differs when `oxabl run` starts an OpenEdge session for you instead of a worker. The command, its environment and the databases come from `[build.workers]`.
+
+```toml
+[run]
+mode = "batch"
+startup = "main.p"
+parameters = ["-param", "demo"]
+```
+
+| Key | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `mode` | `"batch"`, `"character"` or `"gui"` | `"batch"` | The kind of session. `"batch"` adds `-b`. `"character"` is the character client and needs a terminal. `"gui"` is the graphical client (`prowin.exe`) and works on Windows only. `--mode` overrides it. |
+| `startup` | string | unset | The procedure that `oxabl run` starts when you name no program: a path below the root, or a name on the PROPATH. |
+| `parameters` | list of strings | `[]` | Startup parameters added after the program. |
+| `command` | list of strings | `[]` | The whole command, for a session the worker command can't serve, such as a container exec that needs a terminal. It may use `{root}`, `{propath}` and `{program}`, and then `mode` and `parameters` are up to the command. Empty means derive it from `[build.workers].command`. |
+
+## `[dotnet]`
+
+Where oxabl gets the catalog of .NET types, for code that uses classes from assemblies. With no catalog, `.NET` type names aren't checked. `oxabl dotnet-catalog` writes the catalog file from your assemblies.
+
+| Key | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `catalog` | path | unset | A prebuilt catalog (JSON). When it's set and readable, resolution, completion, hover and the unknown-member check use it. |
+| `assemblies` | path | unset | An OpenEdge `assemblies.xml`. Only `oxabl dotnet-catalog` reads it, to find the assemblies it lists. |
+| `assembly_dirs` | list of paths | `[]` | Directories that hold the `.dll` files that `assemblies` names or, with no `assemblies`, every `.dll` below them. |

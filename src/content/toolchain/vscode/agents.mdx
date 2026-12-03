@@ -7,28 +7,76 @@ sidebar:
 
 ## The agent skill
 
-The command **oxabl: Install agent skill** runs `oxabl skill install` with the oxabl binary that the extension uses. It installs the skill for your user, not for a project: one copy in `${XDG_DATA_HOME:-~/.local/share}/oxabl/skills/oxabl/`, linked from `~/.agents/skills/oxabl` and `~/.claude/skills/oxabl`, so coding agents know how to run `oxabl check`, `format`, `build` and the other commands in every project. A message shows the path and state of the store and of each link, or the error. The extension never installs the skill by itself and asks no question. An entry that oxabl did not install is not replaced; run `oxabl skill install --force` in a terminal to move it to `~/.local/share/oxabl/skill-backups/` (outside the skills folders) and install. The command needs an oxabl with `oxabl skill` (6.1.0 or newer).
+**oxabl: Install agent skill** runs `oxabl skill install` with the binary the extension uses. It installs the skill for your user, not for a project, so coding agents know how to run `oxabl check`, `format`, `build` and the other commands in every project.
+
+- One copy goes to `${XDG_DATA_HOME:-~/.local/share}/oxabl/skills/oxabl/`. On Windows, `~` is your user profile folder.
+- Two links point to it: `~/.agents/skills/oxabl` and `~/.claude/skills/oxabl`.
+
+A message shows the state of the copy and of each link, or the error. The extension never installs the skill on its own and asks no question.
+
+oxabl doesn't replace an entry it didn't install. To move it to `~/.local/share/oxabl/skill-backups/` (outside the skills folders) and install anyway, run this in a terminal:
+
+```sh
+oxabl skill install --force
+```
+
+The command needs an oxabl with `oxabl skill` (6.1.0 or newer). The same skill is also available outside VS Code; see [the agent skill](/toolchain/workflows/agent-skill/).
 
 ## Language model tools
 
-The extension gives agents in the editor (Copilot agent mode and others) eleven tools that ask oxabl. They need VS Code 1.95 or newer and the oxabl language server. Pick them in the tools list of the chat, or write `#oxablCheck` and the like in a prompt. They answer from the same analysis as the editor, over your unsaved text, and give the answers of `oxabl mcp`.
+The extension gives agents in the editor (Copilot agent mode and others) eleven tools that ask oxabl. They need VS Code 1.95 or newer and the oxabl language server. Pick them in the tools list of the chat, or write a reference such as `#oxablCheck` in a prompt.
+
+The tools answer from the same analysis as the editor, over your unsaved text, and give the same answers as `oxabl mcp`.
 
 | Tool | Reference | What it gives the agent |
 | --- | --- | --- |
-| `oxabl_check` | `#oxablCheck` | The findings (parse errors, semantic errors, lint) of a file, or of every program of the workspace when no `path` is given. |
+| `oxabl_check` | `#oxablCheck` | The findings (parse errors, semantic errors, lint) of a file, or of every program in the workspace when no `path` is given. |
 | `oxabl_explain` | `#oxablExplain` | The database effects of a program: the tables each routine reads, writes and locks, and what it calls. `line` selects one routine. |
-| `oxabl_effects` | `#oxablEffects` | The routines of the workspace that read, write or lock a table. |
+| `oxabl_effects` | `#oxablEffects` | The routines in the workspace that read, write or lock a table. |
 | `oxabl_expand` | `#oxablExpand` | The file after preprocessing: includes, `&IF` branches and `{&name}` references resolved. |
-| `oxabl_references` | `#oxablReferences` | Where a name is used. Give `path`, `line` and `column`, or the `name` (with `path`, its first appearance in that file; without, its declaration in the workspace). |
+| `oxabl_references` | `#oxablReferences` | Where a name is used. Give `path`, `line` and `column`, or a `name`. A `name` with a `path` means its first appearance in that file. Without a `path`, it means its declaration in the workspace. |
 | `oxabl_definition` | `#oxablDefinition` | Where a name is declared. Same inputs as `oxabl_references`. |
-| `oxabl_compile` | `#oxablCompile` | The messages of the OpenEdge compiler for one file. It writes no r-code. |
-| `oxabl_xref`, `oxabl_listing`, `oxabl_debug_listing` | `#oxablXref`, `#oxablListing`, `#oxablDebugListing` | The XREF (text), the compiler listing or the debug listing of one file from the OpenEdge compiler. They write no r-code. |
-| `oxabl_build` | `#oxablBuild` | Builds the project with `oxabl build`, as the build loop does, and writes r-code. Optional `files`: files to treat as changed, and the units that reach them compile too. It gives the counts (compiled, fetched from a cache, up to date, failed) and the compiler messages of each failed unit. A second call with nothing changed compiles nothing. |
+| `oxabl_compile` | `#oxablCompile` | The OpenEdge compiler messages for one file. It writes no r-code. |
+| `oxabl_xref`, `oxabl_listing`, `oxabl_debug_listing` | `#oxablXref`, `#oxablListing`, `#oxablDebugListing` | The XREF (text), the compiler listing or the debug listing of one file. They write no r-code. |
+| `oxabl_build` | `#oxablBuild` | Builds the project with `oxabl build` and writes r-code. See below. |
 
-`oxabl_compile`, the three views and `oxabl_build` run the worker command of `[build.workers]` in `oxabl.toml`, so each asks you to confirm each call. The question of the first four names the file, the folder, and the command and the environment variables that the language server reports. The question of `oxabl_build` names the project folder, the command that `oxabl build --print-config` reports with your `oxabl.build.args`, the environment variables of that command, where the r-code goes and the files it treats as changed. `oxabl_build` builds only what the question named: when the project, its command or its environment changed after the question (also while the call waited for another build), the list of environment variables was too long to show, or the setup could not be read, it builds nothing and says so. The question is a confirmation of one call, not a lock on `oxabl.toml`: an agent that can edit that file can change what the build loop runs. None runs in an untrusted workspace, and none uses a file outside the workspace folder (a link to one counts as outside).
+### Tools that run the worker command
 
-`oxabl_build` is the build of the editor: it uses the project's `oxabl.toml`, its output, its store and its cache, shows its progress in the status bar and its messages in the Problems panel, and never runs beside another build of the project. When the build loop has a build running, the call waits for it and then builds what is left; a second `oxabl_build` call for the same project while one runs is told that a build is running. A file change does not stop a tool build. **oxabl: Cancel Build** and the cancel of the agent stop it as they stop a build of the editor, also while the call still waits for the loop's build. A window with several projects needs `files` of one project, or a `folder` that holds one.
+`oxabl_compile`, the three view tools and `oxabl_build` run the worker command from `[build.workers]` in `oxabl.toml`. Each call asks you to confirm.
 
-When no worker command is configured, the answer says so and points to `oxabl_check`, which needs no OpenEdge. The other tools work in an untrusted workspace and in a folder with no `oxabl.toml` (they use the defaults).
+- For the first four, the question names the file, the folder, and the command and environment variables the language server reports.
+- For `oxabl_build`, it names the project folder, the command that `oxabl build --print-config` reports (with your `oxabl.build.args`), its environment variables, where the r-code goes and the files it treats as changed.
 
-A `path` is absolute or relative to the workspace folder. When a tool reads the file itself (a `name` with a `path`), the file must be below the folder. A window with several folders needs an absolute `path`, or the `folder` input with the name of the folder. An answer holds at most 32 KiB, with at most 300 characters in a line, and says when it is cut. An input that does not fit the tool (a missing `path`, a `line` below 1) gives an error that names the input.
+The confirmation covers one call. It isn't a lock on `oxabl.toml`: an agent that can edit that file can change what the build loop runs.
+
+These tools never run in an untrusted workspace, and never use a file outside the workspace folder (a link to one counts as outside). When no worker command is configured, the answer says so and points to `oxabl_check`, which needs no OpenEdge. The other tools work in an untrusted workspace, and in a folder with no `oxabl.toml` (they use the defaults).
+
+### The build tool
+
+`oxabl_build` is the editor's build. It uses the project's `oxabl.toml`, output, store and cache. It shows progress in the status bar and messages in the Problems panel, and never runs beside another build of the same project.
+
+- **What it builds.** Optional `files` are treated as changed, and the units that reach them compile too. A second call with nothing changed compiles nothing.
+- **What it returns.** The counts (compiled, fetched from a cache, up to date, failed) and the compiler messages of each failed unit.
+- **Only what you confirmed.** It builds nothing, and says so, when the project, its command or its environment changed after the question (also while the call waited for another build), when the list of environment variables was too long to show, or when the setup couldn't be read.
+- **Other builds.** If the build loop has a build running, the call waits for it and then builds what is left. A second `oxabl_build` call for the same project while one runs is told that a build is running. A file change doesn't stop a tool build.
+- **Cancel.** **oxabl: Cancel Build** and the agent's own cancel stop it, also while the call still waits for the loop's build.
+- **Several projects.** A window with several projects needs `files` from one project, or a `folder` that holds one.
+
+### Paths and limits
+
+- A `path` is absolute or relative to the workspace folder. When a tool reads the file itself (a `name` with a `path`), the file must be below the folder.
+- A window with several folders needs an absolute `path`, or the `folder` input with the name of the folder.
+- An answer holds at most 32 KiB, with at most 300 characters in a line. It says when it is cut.
+- An input that doesn't fit the tool (a missing `path`, a `line` below 1) gives an error that names the input.
+
+## The MCP server
+
+Agents outside VS Code can use the same analysis through `oxabl mcp`, a Model Context Protocol server over stdio. It runs on Linux and on Windows. It connects to the workspace daemon, so it shares its analysis with an editor that has the workspace open.
+
+```sh
+oxabl mcp --root /path/to/workspace
+```
+
+`--root` defaults to the current directory. By default the server serves only tools that need no OpenEdge. The tools that start the worker command (`build`, `xref`, `listing` and `debug_listing`) are off until you start the server with `--allow-build`. The worker command is code from the workspace folder and MCP has no prompt to ask you, so use `--allow-build` only for a workspace you trust. It works on Windows too.
+
+The design notes are in [mcp-server.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/mcp-server.md).

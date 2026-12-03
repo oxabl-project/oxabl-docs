@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-One step does it: `oxabl check .` exits `1` when there's a finding or a file that needs formatting, and that fails the job. This page sets it up on GitHub Actions and GitLab CI. Any runner with Cargo works the same way.
+One step does it: `oxabl check .` exits `1` when there's a finding, a file that needs formatting or a file it couldn't read, and that fails the job. This page sets it up on GitHub Actions and GitLab CI. Any runner with Cargo works the same way.
 
 Before you add the step, run `oxabl check .` locally until it passes, or record a [baseline](/toolchain/commands/check/#adopt-on-existing-code-with-a-baseline) so the gate fails only on new findings.
 
@@ -30,18 +30,19 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cargo/bin/oxabl
-          key: oxabl-3.0.2-${{ runner.os }}
+          key: oxabl-9.0.0-${{ runner.os }}
 
       - name: Install oxabl
         if: steps.cache-oxabl.outputs.cache-hit != 'true'
-        run: cargo install oxabl --locked --version 3.0.2
+        run: cargo install oxabl --locked --version 9.0.0
 
       - name: Check ABL
         run: oxabl check .
 ```
 
-- **Pin the version.** `--version 3.0.2` keeps every run on the same release, so a new rule can't fail a pull request that didn't change. Raise it on purpose, and change the cache key with it.
+- **Pin the version.** `--version 9.0.0` keeps every run on the same release, so a new rule can't fail a pull request that didn't change. Raise it on purpose, and change the cache key with it.
 - **Cache the binary.** Installing compiles oxabl from source. The cache keeps the compiled binary, so later runs skip the install.
+- **Faster on Linux x86_64.** The release binary needs no compile: `curl -fsSL https://raw.githubusercontent.com/oxabl-project/oxabl/master/scripts/install.sh | OXABL_VERSION=9.0.0 sh` puts it in `~/.local/bin`, which must be on `PATH`.
 - To make the check required, add the `oxabl` job to the branch's required status checks.
 
 ## GitLab CI
@@ -50,7 +51,7 @@ jobs:
 oxabl:
   image: rust:1.99
   script:
-    - cargo install oxabl --locked --version 3.0.2
+    - cargo install oxabl --locked --version 9.0.0
     - oxabl check .
 ```
 
@@ -61,11 +62,18 @@ The `rust` image has Cargo. A failed `oxabl check` fails the job.
 Install Rust on the runner, then run the same two commands:
 
 ```sh
-cargo install oxabl --locked --version 3.0.2
+cargo install oxabl --locked --version 9.0.0
 oxabl check .
 ```
 
-The job fails on any exit code other than `0`. `1` means a finding or formatting drift; `2` means the run itself is broken, such as a bad `oxabl.toml` or a missing baseline file. See [exit codes](/toolchain/commands/check/#exit-codes).
+The job fails on any exit code other than `0`:
+
+- `1` means a finding, formatting drift or a file that couldn't be read.
+- `2` means the run itself is broken, such as a bad `oxabl.toml` or a missing baseline file.
+
+See [exit codes](/toolchain/commands/check/#exit-codes).
+
+An encrypted (XCODE) file isn't checked, and by default that doesn't fail the run: it only warns with `SOURCE001`. Pass `--fail-on-encrypted` to make a skipped file fail the job.
 
 ## Keep a report
 

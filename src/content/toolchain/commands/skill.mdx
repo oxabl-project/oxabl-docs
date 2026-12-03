@@ -46,6 +46,7 @@ SKILL.md
 references/build.md
 references/check.md
 references/explain.md
+references/mcp.md
 references/rules.md
 ```
 
@@ -81,7 +82,7 @@ oxabl keeps one copy of the skill, the **store**, in `${XDG_DATA_HOME:-~/.local/
 | `~/.agents/skills/oxabl` | Codex, pi, OpenCode, GitHub Copilot and the other agents that read `.agents/skills`. |
 | `~/.claude/skills/oxabl` | Claude Code. |
 
-The command prints one line for the store and one for each link, with its path and state. Both links are made by default.
+The command prints one line for the store and one for each link, with its path and state. Both links are made by default. A link that is a copy (see below) shows `(a copy)` in `--check` and `install` output.
 
 ```sh
 oxabl skill install --agent claude

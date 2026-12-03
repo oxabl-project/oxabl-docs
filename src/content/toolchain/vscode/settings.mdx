@@ -8,12 +8,11 @@ sidebar:
 | Setting | Default | Description |
 | --- | --- | --- |
 | `oxabl.enable` | `true` | Enable the language server. A change applies at once. |
-| `oxabl.server.path` | `""` | Absolute path to `oxabl`. Empty means: the CLI that the extension installed, when it is not older than the bundled binary; the binary bundled in the extension; then `~/.local/bin/oxabl` (on Windows `%LOCALAPPDATA%\oxabl\bin\oxabl.exe`), then `PATH`. |
+| `oxabl.server.path` | `""` | Absolute path to `oxabl`. It comes first. Empty means: the CLI that the extension installed, when it is not older than the bundled binary; the binary bundled in the extension; then `~/.local/bin/oxabl` (on Windows `%LOCALAPPDATA%\oxabl\bin\oxabl.exe`; `$OXABL_INSTALL_DIR/oxabl` when set), then `PATH`. See [which binary the editor runs](/toolchain/vscode/install/#which-binary-the-editor-runs). |
 | `oxabl.build.enable` | `true` | Build when the folder opens and when files change. The commands work in either case. A change applies at once. |
-| `oxabl.build.debounce` | `500` | Milliseconds of quiet before a build starts. |
+| `oxabl.build.debounce` | `500` | Milliseconds of quiet before a build starts. A build starts at the latest 5 seconds after the first change. |
 | `oxabl.build.args` | `[]` | Arguments added to `oxabl build`, for example `["--config-overlay", "/path/overlay.toml"]`. They also go to the call that reads the build setup. |
-| `oxabl.updates` | `auto` | `auto`, `notify` or `off`. See [Updates](/toolchain/vscode/updates/). |
-| `oxabl.trace.server` | `off` | Trace the JSON-RPC traffic with the server, for debugging. |
+| `oxabl.trace.server` | `off` | `off`, `messages` or `verbose`. Trace the JSON-RPC traffic with the server, for debugging. |
 | `oxabl.semanticTokens.enable` | `true` | Colour names by what they are, from the language server. The grammar colours everything else. A change applies at once. |
 | `oxabl.referenceLenses.enable` | `false` | Show the number of references above each declaration. Each lens runs a search when it comes into view. A change applies at once. |
 | `oxabl.completion.callArguments` | `fill` | What a procedure, function, program, method or constructor chosen from completion writes after its name: `fill` (one placeholder for each parameter), `parentheses` or `none`. A change applies at once. |
@@ -23,9 +22,10 @@ sidebar:
 | `oxabl.inlayHints.scope` | `true` | Show where a raised buffer scope starts and ends. |
 | `oxabl.inlayHints.transactions` | `true` | Show where an implicit transaction starts and ends. |
 | `oxabl.inlayHints.parameters` | `false` | Show the name of the parameter before each argument of a call that resolves to one declaration. |
+| `oxabl.inactiveRegions.enable` | `true` | Dim the `&IF`, `&ELSEIF` and `&ELSE` branches the preprocessor doesn't compile. A branch whose condition oxabl can't decide is never dimmed. A change applies at once. |
 | `oxabl.docs.enable` | `true` | Show the ABL Documentation view in the Explorer. The commands work with it off. |
 | `oxabl.docs.version` | `auto` | The OpenEdge version of the documentation: `auto` (the `proversion` of the project), `12.2`, `12.8` or `13`. |
 | `oxabl.docs.hover` | `true` | Show one line of a saved documentation page in the hover of a built-in. Hover never fetches a page. |
-| `oxabl.docs.cacheDays` | `30` | Days before a saved page or table of contents is requested again. |
+| `oxabl.docs.cacheDays` | `30` | Days before a saved page or table of contents is requested again. From 1 to 365. |
 
 Lint and style rules are not VS Code settings. They live in `oxabl.toml`.

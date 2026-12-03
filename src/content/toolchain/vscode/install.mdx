@@ -10,15 +10,15 @@ The extension needs VS Code 1.95 or newer.
 
 ## Install from the Visual Studio Marketplace
 
-Search for "oxabl" in your Visual Studio Code's Extension menu from the sidebar and select install. You can find the [marketplace listing here.](https://marketplace.visualstudio.com/items?itemName=oxabl-project.oxabl).
+Open the Extensions view in the sidebar, search for "oxabl" and select **Install**. You can find the [marketplace listing here.](https://marketplace.visualstudio.com/items?itemName=oxabl-project.oxabl).
 
 ## Install from OpenVSX
 
-Search for "oxabl" in your editor that uses the OpenVSX marketplace (i.e. cursor). You can find the [OpenVSX listing here.](https://open-vsx.org/extension/oxabl-project/oxabl)
+Search for "oxabl" in your editor that uses the OpenVSX marketplace (for example Cursor). You can find the [OpenVSX listing here.](https://open-vsx.org/extension/oxabl-project/oxabl)
 
 ## Install from a GitHub release
 
-You can also install it from a GitHub release. **The marketplace versions are recommended for convenience.**
+You can also install it from a GitHub release. **The marketplace versions are recommended for convenience:** only they update by themselves. A VSIX from GitHub never updates, so use it when you want to stay on one version. See [Updates](/toolchain/vscode/updates/).
 
 1. Open the newest release whose tag starts with `oxabl_vscode-v` on the [releases page](https://github.com/oxabl-project/oxabl/releases).
 2. Download the VSIX of your platform. It carries the `oxabl` CLI, so you need no second install:
@@ -32,9 +32,8 @@ You can also install it from a GitHub release. **The marketplace versions are re
 
 ### WSL
 
-In a WSL window, the extension runs in WSL, so install it there using one of the methods aboved when connected to WSL. For the GitHub release option, run the `code` command in the WSL terminal, or use **Install from VSIX…** while the WSL window is open. See [Windows and WSL](#windows-and-wsl).
+In a WSL window, the extension runs in WSL, so install it there using one of the methods above while connected to WSL. For the GitHub release option, run the `code` command in the WSL terminal, or use **Install from VSIX…** while the WSL window is open. See [Windows and WSL](#windows-and-wsl).
 
-After this, the extension [updates itself](/toolchain/vscode/updates/).
 
 ## Which binary the editor runs
 
@@ -46,13 +45,13 @@ The extension looks for the `oxabl` binary in this order:
 4. `~/.local/bin/oxabl` (on Windows `%LOCALAPPDATA%\oxabl\bin\oxabl.exe`; the directory in `OXABL_INSTALL_DIR` when that is set).
 5. Your `PATH`.
 
-The last two apply only when the bundled binary cannot run. The bundled binary is a minimum: the editor never runs an older oxabl than the one in its extension, unless you set `oxabl.server.path`. The universal VSIX has no bundled binary and starts at `~/.local/bin/oxabl`.
+The last two apply only when the extension has no bundled binary, as with the universal VSIX. The bundled binary is a minimum: the editor never runs an older oxabl than the one in its extension, unless you set `oxabl.server.path`. The universal VSIX has no bundled binary and starts at `~/.local/bin/oxabl`.
 
 The `oxabl` output channel (**Output** panel) names the binary that the editor runs, its version and the reason, and says when no binary was found. Install the binary later, then run **oxabl: Restart Server**.
 
 ## Install the oxabl CLI
 
-> This step can be skipped when the extension handles the installation. It is here for older versions of the extension (pre v0.17.0) that did not come bundled with the binary.
+> You need this step only with the universal VSIX, which has no binary. The platform VSIXs from the marketplaces and from GitHub carry one.
 
 When no `oxabl` binary is found, the extension asks when it starts, that is when you open an ABL file: "The oxabl CLI is not installed. Install it for the outline, breadcrumbs and Go to Symbol in ABL files." The buttons are **Install**, **Not Now** and **Don't Ask Again**. The prompt shows with or without an `oxabl.toml`.
 
@@ -60,11 +59,11 @@ When no `oxabl` binary is found, the extension asks when it starts, that is when
 
 The command **oxabl: Install or Update the CLI** does the same on request. For a binary that the installer put there, it runs `oxabl self-update` instead. It never changes a binary that it did not install. A binary that is too old for the build (it has no `oxabl build --yield`) is updated the same way when it is managed. Otherwise one message says that it needs a newer oxabl.
 
-A platform-specific VSIX already carries a binary for the editor, so it needs no install for the language server. The command still installs the CLI for your terminal and for agents, and keeps it up to date. When that CLI is not older than the bundled binary, the editor runs it, so the editor, the terminal and agents run one version. If a file that the installer did not write is at the install path, the command does not replace it.
+A platform-specific VSIX already carries a binary for the editor, so it needs no install for the language server. The command still installs the CLI for your terminal and for agents. Run it again, or `oxabl self-update`, to update that CLI. When that CLI is not older than the bundled binary, the editor runs it, so the editor, the terminal and agents run one version. If a file that the installer did not write is at the install path, the command does not replace it.
 
 With a bundled binary the extension shows these notices. Each shows once for each extensions folder and has **Don't Show Again**:
 
-- Your CLI is older than the bundled binary, and `oxabl.updates` is `notify` or `off`. The editor runs the bundled binary. **Update** updates the CLI.
+- Your CLI is older than the bundled binary. The editor runs the bundled binary. **Update** updates the CLI.
 - An `oxabl` that the installer did not write (for example from `cargo install`, or on `PATH`) has another version than the bundled binary. The editor does not run it. **Use &lt;path&gt; in the Editor** opens the `oxabl.server.path` setting; the extension never writes this setting itself. Two oxabl versions that work on one folder stop each other's daemon, so run one version.
 - You declined the install earlier. The extension now carries the CLI, and language features are on. `oxabl.enable` and `oxabl.build.enable` turn them off.
 

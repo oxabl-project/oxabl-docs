@@ -1,27 +1,52 @@
 ---
 title: Install
-description: Install oxabl, the ABL linter and formatter, with Cargo, check that it runs, and update or remove it.
+description: Install oxabl, the ABL linter and formatter, on Linux or Windows, check that it runs, and update or remove it.
 sidebar:
   order: 1
 ---
 
-oxabl is one binary, `oxabl`. It's published on [crates.io](https://crates.io/crates/oxabl), and you install it with Cargo, Rust's package manager.
+oxabl is one binary, `oxabl`. On Linux and Windows you can install a prebuilt release. On any other platform, build it from source with Cargo.
 
-## Before you start
+| Platform | Prebuilt binary | Cargo |
+| --- | --- | --- |
+| Linux x86_64 | Yes | Yes |
+| Windows x86_64 | Yes (Windows 10 1809, Windows Server 2019 and later) | Yes |
+| macOS and other platforms | No | Yes |
 
-You need Rust and Cargo. If `cargo --version` doesn't print a version, install them from [rustup.rs](https://rustup.rs). rustup puts Cargo's binaries in `~/.cargo/bin` and adds that directory to your `PATH`.
+oxabl's own CI builds and tests it on Linux and Windows. macOS builds aren't tested in CI yet.
 
-oxabl's own CI builds and tests it on Linux. Windows and macOS builds aren't tested in CI yet.
+## Install a prebuilt binary
 
-## Install oxabl
+### Linux
 
-On Linux x86_64 you can instead install the prebuilt release binary in `~/.local/bin`, which later updates itself with `oxabl self-update`:
+The script installs the newest release in `~/.local/bin`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/oxabl-project/oxabl/master/scripts/install.sh | sh
 ```
 
-To build from source with Cargo, which works on any platform Rust does:
+### Windows
+
+Run this in PowerShell (Windows PowerShell 5.1 or PowerShell 7). It installs the newest release in `%LOCALAPPDATA%\oxabl\bin`:
+
+```powershell
+irm https://raw.githubusercontent.com/oxabl-project/oxabl/master/scripts/install.ps1 | iex
+```
+
+Both scripts check the download against the release's SHA-256 and start it once before they replace an older binary. If anything fails, your old binary stays as it was.
+
+| Setting | Effect |
+| --- | --- |
+| `OXABL_INSTALL_DIR` | Installs in this directory instead. |
+| `OXABL_VERSION` | Installs this version, for example `5.2.0`, instead of the newest. |
+
+Set them as environment variables: in the shell for the Linux script, as `$env:OXABL_INSTALL_DIR` in PowerShell for the Windows one. Make sure the install directory is on your `PATH`.
+
+Everything runs natively on Windows, including `build`, `run` and the language server. You don't need WSL. Only the remote build cache is Unix only.
+
+## Install with Cargo
+
+You need Rust and Cargo. If `cargo --version` doesn't print a version, install them from [rustup.rs](https://rustup.rs). rustup puts Cargo's binaries in `~/.cargo/bin` and adds that directory to your `PATH`.
 
 ```sh
 cargo install oxabl --locked
@@ -30,57 +55,41 @@ cargo install oxabl --locked
 Cargo downloads the source and compiles it with about 140 dependencies, so the first install takes a while. `--locked` builds with the exact dependency versions the release was tested with. The last line names the version:
 
 ```text
-   Installed package `oxabl v3.0.2` (executable `oxabl`)
+   Installed package `oxabl v9.0.0` (executable `oxabl`)
 ```
 
 ## Check that it runs
-
-```sh
-oxabl --help
-```
-
-```text
-High-performance tooling for Progress ABL
-
-Usage: oxabl <COMMAND>
-
-Commands:
-  check    Lint ABL source and report formatting drift — the one pre-commit gate
-  explain  Show direct database effects and transitive summaries of each unit
-  format   Format ABL source: fix layout (indentation, blank-line runs, comment placement) in place, or check/print without writing
-  lsp      Run the language server over stdio (LSP), publishing live diagnostics
-  schema   Emit the JSON Schema for `oxabl.toml` to stdout
-  build    Build the ABL sources: plan, compile in dependency order, install
-  help     Print this message or the help of the given subcommand(s)
-
-Options:
-  -h, --help     Print help
-  -V, --version  Print version
-```
-
-The binary reports its version:
 
 ```sh
 oxabl --version
 ```
 
 ```text
-oxabl 5.9.0
+oxabl 9.0.0
 ```
+
+`oxabl --help` lists the commands. Each one is described in the [command reference](/toolchain/commands/).
 
 ## Update
 
-Run the install command again. Cargo replaces `oxabl` when crates.io has a newer release, and otherwise leaves it alone:
+A binary from the install scripts updates itself:
+
+```sh
+oxabl self-update
+```
+
+`oxabl self-update --check` only says whether a newer release exists. It doesn't work on a binary installed with Cargo.
+
+For a Cargo install, run the install command again. Cargo replaces `oxabl` when crates.io has a newer release, and otherwise leaves it alone:
 
 ```text
-     Ignored package `oxabl v3.0.2` is already installed, use --force to override
+     Ignored package `oxabl v9.0.0` is already installed, use --force to override
 ```
 
 ## Remove
 
-```sh
-cargo uninstall oxabl
-```
+- Cargo install: `cargo uninstall oxabl`.
+- Script install: delete `oxabl` (`oxabl.exe` on Windows) from the install directory, and the `oxabl/install.json` record in your data directory (`~/.local/share` on Linux, `~\.local\share` on Windows).
 
 ## Next
 

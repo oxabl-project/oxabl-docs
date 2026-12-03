@@ -41,6 +41,8 @@ checked 2 files: no findings, no drift
 
 Every finding counts toward the exit code, whatever its severity: `error`, `warning`, `info` and `hint` all exit `1`. To keep a rule out of the gate, set it to `off` in [`[workspace.lint]`](/toolchain/configure/oxabl-toml/#workspacelint).
 
+A project can turn a channel off with `[workspace.features]`: `diagnostics = false` skips the findings and `format = false` skips the drift check. Each prints a note on stderr. With both off there's nothing to check, and `check` exits `2`.
+
 Preprocessor and schema warnings are different. `PREPROC007` (an include oxabl can't find), `PREPROC009`, `PREPROC010` and `SCHEMA0001` (a schema file it can't read) are printed but don't change the exit code. An include it can't find usually shows up as `LINT0001` undefined symbols too, and those do.
 
 A file oxabl can't parse fails the run with `PARSE001` findings, and is never reformatted:
@@ -60,13 +62,18 @@ src/orders/broken.p: file has parse errors; left unchanged (no partial formattin
 | `-I`, `--include-path <DIR>` | Adds a directory to search for includes, classes and `RUN` targets. Repeat it for more. Added to `include_paths` from `oxabl.toml`. |
 | `--schema <PATH>` | A `.df` schema file or a directory of them. Replaces `[workspace.schema]` for this run. Turns on the unknown table and field rule (`LINT0003`) and the strict rules that need a schema. |
 | `--no-preprocess` | Doesn't expand includes or evaluate `&IF`. Faster, but every name an include defines is reported as undefined. |
-| `--no-lint` | Hides lint findings. Parse errors (`PARSE001`) are still reported and still fail the run. |
+| `--no-lint` | Hides lint findings. Parse errors (`PARSE001`) are still reported and still fail the run. Not with `--update-baseline` or `--fix`. |
 | `--no-format` | Skips the formatting check. Reports findings only. |
 | `--baseline <FILE>` | Reports only findings that aren't in the baseline file. See [Adopt on existing code](#adopt-on-existing-code-with-a-baseline). |
 | `--update-baseline` | Writes every current finding to the `--baseline` file and reports none of them. Needs `--baseline`; not with `--no-lint`. |
-| `--include-findings` | Also reports findings inside include files, for each program that includes them. Not with `--baseline`. |
+| `--include-findings` | Also reports findings inside include files, for each program that includes them. Not with `--baseline`. See [Include files](#include-files). |
+| `--fail-on-encrypted` | Exits `1` when a file is encrypted (`XCODE`), or reaches an encrypted include, and so isn't checked. See [Encrypted source](#encrypted-source). |
+| `--summary` | Prints counts per rule and per file instead of each finding. Not with `--watch`. See [Summarize a large result](#summarize-a-large-result). |
+| `--summary-top <N>` | How many files `--summary` lists. The default is `10`. Needs `--summary`. |
+| `--fix` | Applies the preferred fix of each finding and writes the files. Not with `--no-lint`, `--update-baseline` or `--watch`. See [Apply fixes](#apply-fixes). |
+| `--fix-only <RULE>` | With `--fix`, fixes only these rules, by code (`TX006`) or name (`missing-no-undo`). Repeat it, or separate rules with commas. Needs `--fix`. |
 | `-j`, `--jobs <N>` | Checks `N` files at once. The default is the number of cores. The output is the same at every value. |
-| `--watch` | Checks once, then re-checks what changes. See [Watch while you edit](#watch-while-you-edit). Not with `--json` or `--baseline`. |
+| `--watch` | Checks once, then re-checks what changes. See [Watch while you edit](#watch-while-you-edit). Not with `--json`, `--baseline`, `--summary` or `--fix`. |
 | `--json` | Prints one JSON report instead of text. See [JSON output](#json-output). |
 
 ## Include files
@@ -80,6 +87,75 @@ With `--include-findings`, `check` also reports what it finds inside each includ
 ```
 
 "Unused" in such a finding means unused in that one program. Another program that includes the same file may use the variable. These findings count toward the exit code.
+
+## Encrypted source
+
+An encrypted file (`XCODE`) can't be read, so `check` prints the warning `SOURCE001` for it and doesn't check it. The same goes for a program that reaches an encrypted include. Neither counts in `files_checked`, and the warning doesn't change the exit code.
+
+Pass `--fail-on-encrypted` to fail the run instead (exit `1`, and a `failures` entry with `--json`). The run then can't pass while it has skipped a file.
+
+## Summarize a large result
+
+On a big tree, `--summary` gives counts instead of every finding:
+
+```sh
+oxabl check src --summary
+```
+
+```text
+7 findings in 4 files
+
+by rule:
+        6  CL001
+        1  CL005
+
+by file (top 2 of 4):
+        4  ./src/many.p
+        1  ./src/inc.i
+```
+
+Rules are listed by count. `--summary-top <N>` sets how many files are listed (the default is `10`). With `--baseline` it counts only new findings, and with `--include-findings` it counts those too. The exit code doesn't change. With `--json`, `diagnostics` stays and a `summary` object is added.
+
+## Apply fixes
+
+Some findings carry a fix. `--fix` applies the preferred fix of each reported finding and writes the files.
+
+```sh
+oxabl check src --fix
+```
+
+```text
+fixed src/orders/post-order.p: 3 fixes
+not fixed src/orders/legacy.p: two fixes change the same text
+```
+
+These lines go to stderr, before the findings. Fixes exist for these rules:
+
+| Rule | Fix |
+| --- | --- |
+| `missing-no-undo` (TX006) | Adds `NO-UNDO` to the definition. |
+| `unused-variable` (LINT0002) | Removes the `DEFINE VARIABLE` statement. |
+| `undefined-symbol` (LINT0001), for a class name | Adds `USING pkg.Name.` when one class has that name. |
+| `default-lock` (LK001) | Adds `NO-LOCK`, when the help line names a lock. |
+
+`--fix-only TX006,LINT0002` limits the run to those rules. An unknown rule name is a usage error (exit `2`).
+
+- A baselined finding isn't fixed, and a finding in an include file has no fix.
+- A file is written only if all its fixes apply, the fixed text still parses, and no fixed finding comes back. Otherwise the file stays as it was, and a `not fixed` line says why. Other files aren't affected.
+- It's one pass. A fix that makes a new fixable finding isn't applied until the next run.
+- The report and exit code describe the files as they are on disk after the fixes.
+- A file that can't be written is a failure: exit `1`.
+
+With `--json`, the report has a `fix` object, only with `--fix`:
+
+```json
+"fix": {
+  "fixed": [{ "path": "src/orders/post-order.p", "fixes": 3 }],
+  "not_fixed": [{ "path": "src/orders/legacy.p", "reason": "two fixes change the same text" }]
+}
+```
+
+Each finding in the `--json` report also has a `fixes` array when it has fixes. oxabl only offers a fix when it's sure the edit changes nothing else, so some findings have none. The design notes are in [quick-fixes.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/quick-fixes.md).
 
 ## Adopt on existing code with a baseline
 
@@ -135,7 +211,7 @@ oxabl check src --no-format --json
 
 ```json
 {
-  "version": 3,
+  "version": 6,
   "files_checked": 2,
   "lint_enabled": true,
   "diagnostics": [
@@ -145,6 +221,7 @@ oxabl check src --no-format --json
       "severity": "warning",
       "source": "lint",
       "message": "unused variable `cUnused`",
+      "help": "Remove the variable, or use it.",
       "span": {
         "start": 132,
         "end": 139
@@ -172,7 +249,7 @@ oxabl check src --no-format --json
 }
 ```
 
-The exit code is the same as for text. With `--baseline`, the report also has a `baseline` key with the counts, and `diagnostics` holds only new findings. With `--include-findings`, it has an `include_diagnostics` array when there are any.
+The exit code is the same as for text. With `--baseline`, the report also has a `baseline` key with the counts, and `diagnostics` holds only new findings. With `--include-findings`, it has an `include_diagnostics` array when there are any. With `--summary` it has a `summary` object, and with `--fix` a `fix` object. `include_files_checked`, `encrypted_files` and `withheld_files` show up when they aren't zero.
 
 The shape isn't a stable contract yet. `version` changes when it does, so check it in a script that reads the report.
 
@@ -181,8 +258,8 @@ The shape isn't a stable contract yet. `version` changes when it does, so check 
 | Code | Meaning |
 | --- | --- |
 | `0` | No findings and no formatting drift. |
-| `1` | At least one finding, a file that would be reformatted, or a file that couldn't be read or analyzed. |
-| `2` | A usage or configuration error: a path that doesn't exist, flags that can't be combined, a missing or malformed baseline, or an `oxabl.toml` that can't be used. |
+| `1` | At least one finding, a file that would be reformatted, a file that couldn't be read, analyzed or written by `--fix`, or an encrypted file with `--fail-on-encrypted`. |
+| `2` | A usage or configuration error: a path that doesn't exist, flags that can't be combined, an unknown rule in `--fix-only`, a missing or malformed baseline, an `oxabl.toml` that can't be used, or both channels turned off. |
 | `6` | With `--json`: the report couldn't be written. |
 
 `check` refuses to run on an `oxabl.toml` it can't use, including one with a key it doesn't know:
@@ -192,7 +269,7 @@ error: failed to parse oxabl.toml: TOML parse error at line 19, column 1
    |
 19 | indent_sise = 2
    | ^^^^^^^^^^^
-unknown field `indent_sise`, expected one of `keyword_case`, `keyword_abbreviation`, `require_symbolic_operators`, `indent_size`, `indent_style`, `do_placement`, `dot_colon_same_line`, `period_placement`, `where_placement`, `and_or_placement`, `first_param_same_line`, `multi_param_threshold`, `max_line_length`, `wrap_long_lines`, `blank_lines_between_sections`, `max_consecutive_blank_lines`, `end_with_type`, `using_sort`, `require_block_labels`, `disallow_unnecessary_blocks`, `require_assign_statement`, `prefer_substitute`, `run_in_this_procedure`, `require_if_parentheses`, `variable_case`, `method_case`, `variable_type_prefix`, `global_prefix`, `parameter_prefix`, `buffer_naming`, `temp_table_prefix`, `class_naming`, `interface_prefix`, `file_name_casing`, `require_no_undo`, `require_this_object`, `static_member_ref`, `require_file_headers`, `require_widget_pool`, `temp_table_in_include`, `named_events_on_prefix`, `disallow_commented_code`, `variable_decl_alignment`, `comment_style`, `class_structure_order`, `procedure_structure_order`
+unknown field `indent_sise`, expected one of `keyword_case`, `keyword_abbreviation`, `require_symbolic_operators`, `indent_size`, ...
 ```
 
 It doesn't fall back to defaults, because the defaults would ignore your rule settings and could pass a run that should fail. An unknown rule name in `[workspace.lint]` is only a warning, ``warning: lint: unknown rule `unused-varible` ``: that entry is ignored and the rest applies.

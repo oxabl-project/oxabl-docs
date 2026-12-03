@@ -1,0 +1,76 @@
+---
+title: oxabl mcp
+description: Run a Model Context Protocol server for ABL code, so a coding agent can ask oxabl about OpenEdge diagnostics, definitions, references and database effects.
+sidebar:
+  order: 9
+---
+
+`oxabl mcp` is a Model Context Protocol (MCP) server over stdio. A coding agent registers it and asks oxabl about your ABL code with tool calls, with no editor. It connects to the same workspace daemon as [`oxabl lsp`](/toolchain/commands/lsp/), so it shares the analysis, and the open files, of an editor that has the workspace open.
+
+```sh
+oxabl mcp [--root <DIR>] [--allow-build]
+```
+
+You don't run it by hand. Your agent starts it as a command, with the workspace as the working directory or as `--root`.
+
+## Options
+
+| Option | Meaning |
+| --- | --- |
+| `--root <DIR>` | The workspace root. Defaults to the current directory. It must be a directory. oxabl doesn't search upward for `oxabl.toml`: the daemon finds the configuration from this root. |
+| `--allow-build` | Also serves the tools that start the worker command of `oxabl.toml`. See below. |
+
+## Register it in an agent
+
+Most agents take a command and arguments. A typical entry:
+
+```json
+{
+  "mcpServers": {
+    "oxabl": {
+      "command": "oxabl",
+      "args": ["mcp", "--root", "/path/to/project"]
+    }
+  }
+}
+```
+
+The exact file and keys depend on your agent. On Windows, the command is the same.
+
+## Tools
+
+A `path` is absolute or relative to the workspace root, and must be inside the root or one of its include paths. A `line` and a `column` count from 1.
+
+| Tool | Arguments | Answer |
+| --- | --- | --- |
+| `check` | `path?` | Findings of one file, or of each program in the workspace. |
+| `definition` | `path`, `line`, `column` | Where the name is declared. |
+| `references` | `path`, `line`, `column`, `include_declaration?` | The uses of the name across the workspace. |
+| `hover` | `path`, `line`, `column` | The hover text, with the effects of a routine. |
+| `outline` | `path` | The declarations of the file, nested. |
+| `workspace_symbols` | `query`, `limit?`, `exact?` | Programs, classes, procedures, functions and tables matching the query. `limit` is 50 by default, at most 200. |
+| `explain` | `path`, `line?` | The text of [`oxabl explain`](/toolchain/commands/explain/). |
+| `expand` | `path` | The program after preprocessing, as the parser reads it. |
+| `effects` | `table`, `limit?` | The routines that read, write or lock a table. `limit` is 50 by default, at most 200. |
+
+The tools read the open buffers of an attached editor before the files on disk. An answer says when it is cut or can be incomplete.
+
+### Tools that start a worker
+
+`build`, `xref`, `listing` and `debug_listing` run the worker command of `[build.workers]` in `oxabl.toml`. That starts an OpenEdge session, which can take a license seat and connect to databases, and `build` writes r-code. These tools are off unless you start the server with `--allow-build`.
+
+The worker command is code from the workspace folder, and MCP has no prompt to ask you. So the flag is your decision: use it only for a workspace you trust. A setting in `oxabl.toml` can't turn it on.
+
+| Tool | Arguments | Answer |
+| --- | --- | --- |
+| `build` | `files?` (at most 200) | A summary of the build and the messages of each failed unit. |
+| `xref`, `listing`, `debug_listing` | `path` | The compiler's view of one file. No r-code is written. |
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | The agent closed the connection. |
+| 1 | The root isn't a directory, or the server couldn't start or failed. The reason is on stderr. |
+
+The design notes are in [mcp-server.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/mcp-server.md).

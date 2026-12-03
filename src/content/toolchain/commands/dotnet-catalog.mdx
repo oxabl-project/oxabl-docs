@@ -1,0 +1,63 @@
+---
+title: oxabl dotnet-catalog
+description: Write a catalog of the .NET types in your assemblies so oxabl resolves and completes .NET classes in ABL code, with no .NET runtime or OpenEdge install.
+sidebar:
+  order: 12
+---
+
+`oxabl dotnet-catalog` reads the metadata of .NET assemblies and writes a JSON catalog of their public types and members. ABL code for the .NET GUI uses classes like `System.Windows.Forms.Form` that live in assemblies. With a catalog, oxabl resolves those classes, completes their types and members, shows signatures on hover and reports a member that a class doesn't declare. With none, oxabl never reports a .NET name. The command needs no .NET runtime and no OpenEdge install.
+
+```sh
+oxabl dotnet-catalog [OPTIONS]
+```
+
+```sh
+oxabl dotnet-catalog --root .
+oxabl dotnet-catalog --assemblies assemblies.xml --assembly-dir lib -o dotnet.json
+```
+
+## Options
+
+| Option | Meaning |
+| --- | --- |
+| `--assemblies <FILE>` | An OpenEdge `assemblies.xml` that names the assemblies to read. |
+| `--assembly-dir <DIR>` | A directory of assembly files. Repeat for more than one. |
+| `-o, --output <FILE>` | The catalog file to write. `-` is standard output. |
+| `--root <DIR>` | The directory of an `oxabl.toml` whose `[dotnet]` table supplies what the flags leave out. |
+
+With `assemblies.xml`, oxabl reads each referenced `<name>.dll` it finds in the directory of that file and in the `--assembly-dir` directories. On Windows it also looks in the framework directories. With no `assemblies.xml`, it reads every `.dll` in the directories.
+
+You must name something to read: `--assemblies`, `--assembly-dir`, or `--root` with a `[dotnet]` table that does.
+
+A reference no directory supplies, and a file that isn't a .NET assembly, are warnings. If no assembly can be read, the command writes nothing, so a good catalog is never replaced by an empty one. oxabl writes the file through a temporary file and a rename.
+
+## The `[dotnet]` table
+
+```toml
+[dotnet]
+catalog = "dotnet-catalog.json"
+assemblies = "assemblies.xml"
+assembly_dirs = ["lib"]
+```
+
+| Key | Meaning |
+| --- | --- |
+| `catalog` | The catalog file. oxabl reads it for .NET types, completion, hover and the unknown-member check. Unset means no .NET type is known. With `--root` and no `--output`, the command writes here. |
+| `assemblies` | An `assemblies.xml`. Only this command reads it. |
+| `assembly_dirs` | Directories that hold the assembly files. |
+
+Relative paths are relative to `--root`. A flag wins over the table: `--assemblies` replaces the configured file, `--assembly-dir` directories come before the configured ones, and `--output` replaces `catalog`.
+
+## Output
+
+The catalog is JSON. With no output path it goes to standard output. A summary line, such as `1204 types from 6 assemblies written to dotnet-catalog.json`, goes to stderr.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | The catalog was written. |
+| 1 | No assembly could be read. Nothing was written. |
+| 2 | Usage or other failure: nothing to read, a bad `oxabl.toml`, or a write error. |
+
+The design notes are in [dotnet-catalog.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/dotnet-catalog.md).

@@ -11,7 +11,7 @@ sidebar:
 oxabl format [OPTIONS] <PATH>
 ```
 
-`PATH` is a directory or one file. For a directory, `format` reads every file with a root extension (`.p`, `.w`, `.cls` and `.v` by default, in any case; see [`root_extensions`](/toolchain/configure/oxabl-toml/#workspacesources)). A file you name is always formatted, whatever its extension, so `oxabl format order-vars.i` works on an include file.
+`PATH` is a directory or one file. For a directory, `format` reads every file with a root extension (`.p`, `.w`, `.cls` and `.v` by default, in any case; see [`root_extensions`](/toolchain/configure/oxabl-toml/#workspacesources)). A file you name is always formatted, whatever its extension, so `oxabl format order-vars.i` works on an include file. Files that [`[workspace.sources].exclude`](/toolchain/configure/oxabl-toml/#workspacesources) matches are skipped when `format` walks a directory.
 
 `format` reads `oxabl.toml` from the directory of `PATH` or the nearest directory above it, for the style and for the source encoding. It writes a file back in the encoding it read it in.
 
@@ -62,7 +62,15 @@ A file `format` can't format faithfully is left exactly as it was, and the reaso
 src/orders/broken.p: file has parse errors; left unchanged (no partial formatting)
 ```
 
-The reasons are a parse error, output that would change the token stream, and a file that only parses after the preprocessor expands it (`formatting would have altered the token stream; left unchanged`, `file only parses after preprocessor expansion; left unchanged`). With `--stdout`, the original text is still printed, so a pipeline never loses the file.
+The reasons are:
+
+- a parse error
+- output that would change the token stream (`formatting would have altered the token stream; left unchanged`)
+- a file that only parses after the preprocessor expands it (`file only parses after preprocessor expansion; left unchanged`)
+- encrypted source, which is never rewritten
+- an internal error while formatting that file (`internal panic while formatting; left unchanged`)
+
+With `--stdout`, the original text is still printed, so a pipeline never loses the file.
 
 This never changes the exit code, in any mode: one file `format` can't handle doesn't fail a batch. To fail on a file that doesn't parse, use [`oxabl check`](/toolchain/commands/check/), which reports it as `PARSE001`.
 
@@ -73,7 +81,7 @@ This never changes the exit code, in any mode: one file `format` can't handle do
 | `--check` | Writes nothing. Exits `1` if any file would change. |
 | `--stdout` | Prints the formatted result to stdout and leaves the file on disk unchanged. One file only. |
 | `--style <STYLE>` | The style to use: a preset, `oestandards` or `consultingwerk`, or the path to a `.toml` style file. Replaces `[workspace.style]` from `oxabl.toml` as a whole. See [Styles](#styles). |
-| `-j`, `--jobs <N>` | Formats `N` files at once. The default is the number of cores; `1` formats one at a time. The output and the exit code are the same at every value. |
+| `-j`, `--jobs <N>` | Formats `N` files at once. The default is the number of cores; `1` formats one at a time. `N` must be at least `1`. The output and the exit code are the same at every value. |
 
 ## Styles
 
@@ -132,3 +140,7 @@ error: formatting is off in oxabl.toml ([workspace.features] format = false); no
 | `2` | A usage or configuration error: a path that doesn't exist or holds no ABL files, `--stdout` with a directory, `--check` with `--stdout`, a `--style` that can't be resolved, an `oxabl.toml` that can't be used, or `format = false`. |
 
 For a CI gate, use [`oxabl check`](/toolchain/commands/check/) rather than `format --check`: it also reports lint findings, and a file that doesn't parse fails it. See [Run oxabl in CI](/toolchain/workflows/ci/).
+
+## Related: `oxabl fix`
+
+`format` changes layout, and keyword case and spelling only when the style asks. `oxabl fix` applies source actions in place: `--keyword-case`, `--expand-abbreviations`, `--organize-usings` and `--strip-appbuilder`. These are the same edits as the language server's source actions.

@@ -1,0 +1,71 @@
+---
+title: oxabl fix
+description: Apply source actions to ABL files in place or in CI - keyword case, abbreviation expansion, USING organization and AppBuilder markup removal.
+sidebar:
+  order: 8
+---
+
+`oxabl fix` applies the same source actions the language server offers in your editor, to one file or a whole tree. Use it for a bulk change or a CI gate. It changes only what you ask for: no layout, no identifier, no string, no comment, and no text written by an include or a macro.
+
+```sh
+oxabl fix [OPTIONS] <PATH>
+```
+
+`PATH` is one ABL file or a directory. In a directory, oxabl fixes the `.p`, `.w`, `.cls` and `.v` files below it. You must pass at least one of the four fix flags.
+
+```sh
+oxabl fix --keyword-case --expand-abbreviations src
+oxabl fix --organize-usings --check src
+```
+
+## Fixes
+
+| Flag | What it does |
+| --- | --- |
+| `--keyword-case` | Writes keywords in the letter case of `keyword_case`. |
+| `--expand-abbreviations` | Writes abbreviated keywords in full: `DEF VAR` becomes `DEFINE VARIABLE`. |
+| `--organize-usings` | Sorts the `USING` statements, removes those nothing uses, and adds those a `NEW` needs when exactly one class resolves. |
+| `--strip-appbuilder` | Removes the AppBuilder markers and keeps all code. |
+
+Several flags can run together. The steps run in this order: AppBuilder markup, keywords, then `USING` statements.
+
+### Keywords
+
+`keyword_case` comes from `[workspace.style]` in `oxabl.toml`, or from `--style`. If it is `Preserve`, `--keyword-case` has nothing to apply and the command exits 2. `--expand-abbreviations` still works under `Preserve`.
+
+oxabl leaves a word alone when it's also a name in the file: a variable called `term`, a call like `LOG(x)`, or a variable called `procedure`. It also leaves members after `:`, file names and class names.
+
+### USING statements
+
+`--organize-usings` sorts by lower-case name inside each group of adjacent lines. A blank line starts a new group. It keeps `FROM PROPATH` and `FROM ASSEMBLY` clauses and the comments of each statement. A wildcard never moves, and no `USING` crosses one.
+
+oxabl keeps a `USING`, and says why on stderr, when a name might need it in a way it can't see: a name in a string, `DYNAMIC-NEW`, `DYNAMIC-CAST`, `Class:GetClass`, a `CAST` with a computed type, an include that didn't resolve, or a preprocessor reference. Classes to add come from `include_paths` in `oxabl.toml`, which `--style` skips.
+
+### AppBuilder markup
+
+`--strip-appbuilder` removes the `&ANALYZE-SUSPEND` and `&ANALYZE-RESUME` lines, and the one-line `_UIB-CODE-BLOCK`, `_UIB-PREPROCESSOR-BLOCK` and `_XFTR` comments. A file with no markers no longer opens in the AppBuilder.
+
+## Options
+
+| Option | Meaning |
+| --- | --- |
+| `--check` | Writes nothing. Exits 1 if any file would change, and prints `would fix` for each. Can't combine with `--stdout`. |
+| `--allow-unparsed` | With `--check`, doesn't fail the run for a file that doesn't parse. |
+| `--stdout` | Prints the fixed text and leaves the file on disk unchanged. One file only. |
+| `--style <STYLE>` | A preset (`oestandards`, `consultingwerk`) or a path to a `.toml` style file. Replaces `[workspace.style]` and skips `oxabl.toml`. |
+| `-j, --jobs <N>` | Files fixed at once. Defaults to the number of cores. |
+
+A file that doesn't parse is left unchanged, and the reason goes to stderr. Files are replaced through a temporary file and a rename, so a failed write never leaves half a file. If `[workspace.features]` has `format = false`, the command exits 2 and writes nothing.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Done. With `--check`, no file would change. |
+| 1 | With `--check`, a file would change. Also an I/O error in any mode. |
+| 2 | Usage or configuration error: no fix flag, an unknown `--style`, no ABL files, `--stdout` on a directory, formatting switched off, or `--keyword-case` under `Preserve`. |
+| 3 | With `--check`, a file couldn't be checked: it doesn't parse (unless `--allow-unparsed`), or oxabl hit an internal error. |
+
+Outside `--check`, a file oxabl can't fix doesn't change the exit code. A gate that skipped a file hasn't passed it, so `--check` fails with 3.
+
+The edits are the same as the `source.fixKeywordCase.oxabl`, `source.expandAbbreviations.oxabl`, `source.organizeImports.oxabl` and `source.stripAppBuilder.oxabl` code actions. The design notes are in [code-actions.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/code-actions.md).
