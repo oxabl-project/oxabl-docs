@@ -26,8 +26,8 @@ Severities: `off`, `hint`, `info`, `warn` (or `warning`), `error`. Any finding t
 
 | Code | Name | Default | Reports |
 |---|---|---|---|
-| LINT0001 | `undefined-symbol` | error | A name that resolves to nothing in scope. |
-| LINT0002 | `unused-variable` | warning | A variable or parameter that nothing references. |
+| LINT0001 | `undefined-symbol` | error | A name that resolves to nothing in scope. This includes a class name in `NEW Name()`, in a `USING`, and in the type of a declaration (`DEFINE ... AS Name`, `VAR`, `RETURNS`, `CATCH ... AS`). A class name is silent when oxabl cannot rule out a class it does not see: an incomplete class listing (also r-code with no source beside it in a workspace include path), assemblies (`-assemblies`, a `-pf` file that names `-assemblies` or cannot be read, or `assemblies.xml`), a `USING ... FROM ASSEMBLY`, a `$LIB:` procedure library that `[workspace.libraries]` does not declare (a declaration names the packages it holds and makes them external; an empty or blank package entry stays undeclared), a `$DLC` include path with no `dlc` directory, an external package, or a name from the preprocessor. A class name with no `.` has the fix ``Add `USING pkg.Name.` `` when exactly one class of that simple name is under the include paths or among the built-in classes (not when two classes or a `USING` of the file have the name, or when an include or a directive comes before the first statement). |
+| LINT0002 | `unused-variable` | warning | A variable or parameter that nothing references. Has a fix for a variable: it deletes the declaration when that is a statement of its own on its own lines, a `PRIVATE` or local variable, and nothing in an `&IF` branch can read it. `--fix` applies it, so `oxabl check --fix` removes code: limit it with `--fix-only`. |
 | LINT0003 | `unknown-table-or-field` | warning | A field or sequence the loaded schema does not declare. Needs a schema. |
 | LINT0004 | `type-mismatch-assignment` | warning | An assignment whose value type does not fit the target. |
 | LINT0005 | `block-var-used-outside` | info | A block-defined variable read outside its block before it is set. |
@@ -44,8 +44,8 @@ Severities: `off`, `hint`, `info`, `warn` (or `warning`), `error`. Any finding t
 | TX003 | `transaction-spans-ui` | `strict.transactions` | A statement that waits for the user inside a transaction. |
 | TX004 | `transaction-spans-call` | `strict.transactions` | A RUN inside a transaction whose callee is not in the file. |
 | TX005 | `scope-widened` | `strict.transactions` | A reference outside a FOR block that raises the block's buffer scope to the procedure. |
-| TX006 | `missing-no-undo` | `strict.transactions` | A variable, parameter, temp-table or property without NO-UNDO. |
-| LK001 | `default-lock` | `strict.locks` | A database read with no lock phrase, which takes SHARE-LOCK. |
+| TX006 | `missing-no-undo` | `strict.transactions` | A variable, parameter, temp-table or property without NO-UNDO. Has a fix (not for a shared definition). |
+| LK001 | `default-lock` | `strict.locks` | A database read with no lock phrase, which takes SHARE-LOCK. Has two fixes, `Add NO-LOCK` and `Add EXCLUSIVE-LOCK`; `--fix` applies the one that the help names, and neither when the help names no lock. A `CAN-FIND` has `Add NO-LOCK` only. |
 | LK002 | `lock-outlives-transaction` | `strict.locks` | A record still locked after its transaction, because the buffer scope is wider. |
 | LK003 | `lock-upgrade-in-loop` | `strict.locks` | A NO-LOCK read upgraded to EXCLUSIVE-LOCK on every iteration of a loop. |
 | DB001 | `find-in-loop` | `strict.access` | A FIND or CAN-FIND that runs once per row of a FOR EACH or query loop (N+1). |
@@ -58,6 +58,7 @@ Severities: `off`, `hint`, `info`, `warn` (or `warning`), `error`. Any finding t
 | NL002 | `unknown-propagation` | `strict.nulls` | A possibly unknown variable in arithmetic that is stored or displayed. |
 | NL003 | `field-after-failed-find` | `strict.nulls` | A buffer field used after a FIND ... NO-ERROR that may have failed, with no AVAILABLE test. |
 | NL004 | `nullable-db-field` | `strict.nulls` | A database field that starts at `?` and is not mandatory, used without a test for `?`. |
+| NL005 | `missing-return` | `strict.nulls` | A method, function or property getter with a return type that has a path to its end with no RETURN, or a `RETURN.` with no value, so it returns `?`. |
 | CL001 | `run-value` | `strict.calls` | RUN VALUE(...) with a target chosen at run time. |
 | CL002 | `dynamic-invoke` | `strict.calls` | DYNAMIC-FUNCTION, DYNAMIC-INVOKE, DYNAMIC-NEW, DYNAMIC-PROPERTY and CALL objects. |
 | CL003 | `signature-mismatch` | `strict.calls` | A RUN whose arguments differ from the callee's parameters in count, kind, mode or type. |
@@ -85,7 +86,7 @@ These are not lint rules: `[workspace.lint]` does not configure them.
 | PREPROC009 | A predefined name without a value used in a condition (set it in `[workspace.preprocessor]`). |
 | PREPROC010 | A part of an `&IF` condition the evaluator does not model. |
 | PREPROC011 | Preprocessor expansion limit exceeded; nothing more is expanded. |
-| PREPROC012 | A `~{` in an include argument that is never closed: the compiler stops with error 374. |
+| PREPROC012 | A `~{` in an include argument that is never closed, or an argument that moves the end of an include reference when it fills a `{N}` there: it ends with `~` or holds an unclosed `{` (the compiler stops with error 374), or it holds a `}` that ends the reference early (the compiler reads the rest as code). |
 | PREPROC013 | A substituted value that ends with `~`: the compiler joins it with the text after it, which oxabl does not model. |
 | SCHEMA0001 | A `.df` file that does not parse. |
 | SCHEMA0010 | Duplicate table across merged `.df` files (last one wins). |
