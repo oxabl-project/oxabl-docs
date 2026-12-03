@@ -1,40 +1,132 @@
 ---
-title: Navigate ABL code in VS Code
-description: Go to definition, find all references, reference lenses, call and type hierarchy, and go to implementation for Progress ABL in VS Code.
+title: "Navigate ABL code in VS Code"
+description: "Go to definition, find all references, reference lenses, call and type hierarchy, and go to implementation for Progress ABL in VS Code."
 sidebar:
   order: 3
 ---
 
-These features need the oxabl language server. The extension starts `oxabl lsp` with the binary that it carries or finds ([Install](/toolchain/vscode/install/#which-binary-the-editor-runs)), with no setup.
+Everything on this page comes from the oxabl language server, and none of it needs setup. The extension starts `oxabl lsp` using the binary it ships with or finds on your machine. See [which binary the editor runs](/toolchain/vscode/install/#which-binary-the-editor-runs) for the details.
+
+Most of these features look beyond the file you have open, so they work best once `include_paths` is set in `oxabl.toml`. Without it, oxabl can't find the other programs, includes and classes your code names.
 
 ## Go to Symbol in Workspace
 
-`Ctrl+T` finds classes, interfaces, procedures, functions, shared variables and files in every ABL file of the workspace, also files that are not open, and opens the declaration. An open file counts with its unsaved text. The first search reads the whole workspace, so it can take a moment in a large one. A search shows at most 256 symbols, so type more of the name to narrow it. A declaration inside an include file does not show.
+`Ctrl+T` searches every ABL file in the workspace, open or not, and jumps to the declaration you pick. It finds:
+
+- classes and interfaces
+- procedures and functions
+- shared variables
+- files
+
+Open files are searched with their unsaved text.
+
+The first search reads the whole workspace, so it can take a moment in a large one. Each search shows at most 256 results. If what you want isn't there, type more of the name. Declarations inside include files don't show up.
 
 ## Go to Definition
 
-`F12` goes from a name to its declaration: a variable, parameter, buffer, temp-table and its fields, internal procedure, function or method, also when it is declared in an include file. `RUN x.p` and `RUN x` open the program, `{x.i}` opens the include, and a class name (`NEW`, `USING`, `INHERITS`, `IMPLEMENTS`, `AS CLASS`) opens its `.cls`. An inherited method goes to the class that declares it, each overload. A table and `table.field` go to the `.df`. A name that two files on the include path supply shows both. A name that does not resolve, or that is computed at run time (`RUN VALUE(...)`), goes nowhere.
+`F12` takes you from a name to where it's declared. That works for variables, parameters, buffers, temp-tables and their fields, internal procedures, functions and methods, including those declared in an include file.
+
+It also follows names to other files:
+
+| On | Opens |
+| --- | --- |
+| `RUN x.p` or `RUN x` | The program |
+| `{x.i}` | The include file |
+| A class name after `NEW`, `USING`, `INHERITS`, `IMPLEMENTS` or `AS CLASS` | Its `.cls` file |
+| An inherited method | The class that declares it, once for each overload |
+| A table or `table.field` | The `.df` file |
+
+When two files on the include path supply the same name, you get both. A name that doesn't resolve, or that's only known at run time like `RUN VALUE(...)`, goes nowhere.
 
 ## Find All References
 
-`Shift+Alt+F12` (or `Shift+F12` to peek) lists each use of the name at the cursor, with the same resolution as Go to Definition. A local name is searched in its file and in the includes the file uses. A program, an internal procedure, a function, a class or a method is also searched in the other files that can name it, also files that are not open: the files that `RUN` the program, and the files that name the class, a database field in the files that read its table, and a name declared in an include in each file that includes it. When the list can be short because of this name, a warning says why: for example a call through a handle that oxabl cannot follow, a shared variable, no include path, or a workspace index that is not ready. A reason that holds for the whole workspace and leaves out only a part of the search (a file that oxabl could not analyse) is written once to the `oxabl language server` output instead.
+`Shift+Alt+F12` lists every use of the name at the cursor. `Shift+F12` shows the same list in a peek view. Both resolve names the same way Go to Definition does.
+
+How far oxabl looks depends on the name. A local name is searched in its own file and the includes that file uses. Names that other files can reach are searched there too, open or not:
+
+- a program, in the files that `RUN` it
+- a class, internal procedure, function or method, in the files that name it
+- a database field, in the files that read its table
+- a name declared in an include, in each file that includes it
+
+When the list might be missing uses of this particular name, a warning tells you why. Common reasons are a call through a handle oxabl can't follow, a shared variable, no include path, or a workspace index that isn't ready yet.
+
+Some problems affect the whole workspace but only drop a small part of the search, like one file oxabl couldn't analyze. Those are written once to the `oxabl language server` output instead of warning on every search.
 
 ## Reference-count code lenses
 
-Set `oxabl.referenceLenses.enable` to `true` to show a lens above each procedure, function, method, class, interface and property, with the number of places that use it (`3 references`), and above a program, with the number of files that run it (`3 references · used by 2 files`). A click lists the places that the lens counts. The count is the length of Find All References without the declaration. The count is made when a lens of the file comes into view: one search then counts every lens of the file, so a file with many declarations costs about one search. A count that can be short says so (`12+ references · incomplete: <reason>`). A procedure or function always says that calls through a handle are not followed, because a super procedure, a `PUBLISH`, a trigger or a callback can run it with no trace that oxabl follows. A method that overrides or implements another says that calls through a supertype are not counted. A program, class or member says it when a `RUN VALUE`, `CREATE CALL`, `DYNAMIC-NEW`, `DYNAMIC-INVOKE`, `DYNAMIC-PROPERTY`, a class event `Subscribe` with a method name as a string, or a class reflection call of the workspace can reach it, or when a file of the workspace cannot be read. Without such a call the count is exact, but it does not count a caller from outside the workspace (an AppServer client, a `-p` program). The lenses ask again after a save, a change on disk and an edit of another file. A declaration that oxabl does not resolve shows `references not known`, never a number. These lenses are off by default, and apart from the database effect lenses, which follow the rules in `oxabl.toml`. VS Code's `editor.codeLens` turns off both. See [reference-lenses.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/reference-lenses.md).
+Reference lenses put a count above each declaration, so you can see at a glance what's used and what isn't. They're off by default. Turn them on by setting `oxabl.referenceLenses.enable` to `true`.
+
+Procedures, functions, methods, classes, interfaces and properties show how many places use them:
+
+```text
+3 references
+```
+
+Programs also show how many files run them:
+
+```text
+3 references · used by 2 files
+```
+
+Click a lens to list the places it counted. The number is the Find All References count, minus the declaration itself.
+
+### When counts are made
+
+Counting starts when a lens in the file scrolls into view. One search counts every lens in the file, so a file with many declarations costs about the same as one search. Lenses recount after a save, a change on disk, or an edit to another file.
+
+A declaration oxabl can't resolve shows `references not known`, never a number.
+
+### When a count can be short
+
+ABL has plenty of ways to call code that leave no trace in the source. When one of them could reach a declaration, the lens says so:
+
+```text
+12+ references · incomplete: <reason>
+```
+
+Which declarations get that warning:
+
+- **Procedures and functions, always.** Calls through a handle aren't followed, and a super procedure, `PUBLISH`, trigger or callback can run them without oxabl seeing it.
+- **Methods that override or implement another.** Calls through a supertype aren't counted.
+- **Programs, classes and members, when something dynamic could reach them.** That covers `RUN VALUE`, `CREATE CALL`, `DYNAMIC-NEW`, `DYNAMIC-INVOKE`, `DYNAMIC-PROPERTY`, a class event `Subscribe` that names its method in a string, and class reflection calls in the workspace. It also covers any workspace file that can't be read.
+
+Without any of these, the count is exact for the workspace. It still can't see callers from outside it, like an AppServer client or a program on the `-p` startup parameter.
+
+### Turning lenses off
+
+The database effect lenses are separate. They follow the rules in `oxabl.toml`, not `oxabl.referenceLenses.enable`. VS Code's `editor.codeLens` setting turns off both kinds.
+
+The design notes are in [reference-lenses.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/reference-lenses.md).
 
 ## Call hierarchy
 
-`Shift+Alt+H` shows the callers of a procedure, function, method or program, and the `RUN`, function and method calls it makes. On a name that is no routine, or on a keyword, it shows the routine that holds the cursor, or else the program. A call whose target is known only at run time (`RUN VALUE(...)`, `DYNAMIC-FUNCTION`, `PUBLISH`, a handle oxabl cannot follow) shows as a call with no icon and the detail `unresolved: ...`. When the list can be short, its first entry is `incomplete`, with the reason.
+`Shift+Alt+H` shows two directions for a procedure, function, method or program: who calls it, and the `RUN`, function and method calls it makes.
+
+If the cursor is on a keyword or a name that isn't a routine, it uses the routine around the cursor. Outside any routine, it uses the program.
+
+Some calls only find their target at run time: `RUN VALUE(...)`, `DYNAMIC-FUNCTION`, `PUBLISH`, or a handle oxabl can't follow. These still show up, with no icon and the detail `unresolved: ...`. When the list might be incomplete, its first entry is `incomplete` with the reason.
 
 ## Go to Implementation
 
-`Ctrl+F12` on an interface, a class, an abstract method or a method lists the classes that implement or extend it, through any number of levels and in files that are not open. A method counts only with the same parameters: an overload is another method. When the list can be short, a warning says why: for example a class whose parent oxabl cannot resolve, a class file it cannot read, no include path, or a workspace index that is not ready.
+`Ctrl+F12` lists the classes that implement or extend what's under the cursor. It works on interfaces, classes, abstract methods and regular methods, follows any number of levels, and searches files that aren't open.
+
+A method only counts as an implementation when its parameters match. An overload is a different method.
+
+When the list might be incomplete, a warning tells you why. Common reasons are a class whose parent oxabl can't resolve, a class file it can't read, no include path, or a workspace index that isn't ready yet.
 
 ## Go to Super Method
 
-Run **oxabl: Go to Super Method** from the Command Palette or the editor menu. On a method, it goes to the method it overrides or implements in the nearest supertype, or lists several in a peek view. An empty answer with a reason (a parent that oxabl cannot resolve, a method of `Progress.Lang.Object`) says that oxabl does not know, not that nothing is overridden. A method that overrides a class method and implements an interface method goes to both. On a name that is no method that oxabl reads, the command says so.
+**oxabl: Go to Super Method** goes the other way. Run it from the Command Palette or the editor's context menu with the cursor on a method.
+
+It jumps to the method this one overrides or implements in the nearest supertype. If there are several, they open in a peek view. A method that both overrides a class method and implements an interface method goes to both.
+
+An empty result that comes with a reason, like a parent oxabl can't resolve or a method of `Progress.Lang.Object`, means oxabl doesn't know. It doesn't mean nothing is overridden. If the cursor isn't on a method oxabl recognizes, the command tells you.
 
 ## Type hierarchy
 
-Run **Peek Type Hierarchy** from the Command Palette or the editor menu. It shows the supertypes and the subtypes of a class, interface or enum, one level at a time. A supertype that oxabl cannot resolve is an item with no icon and the detail `unresolved: ...`, and a built-in type shows by name with no file. When the list can be short, its first entry is `incomplete`, with the reason. The first request reads the class files. After it, the daemon reads them again in the background after each change, so the next request finds the subtypes ready. A request that has to wait shows progress (the number of class files read) when it waits more than a moment.
+**Peek Type Hierarchy** shows the supertypes and subtypes of a class, interface or enum, one level at a time. Run it from the Command Palette or the editor's context menu.
+
+A supertype oxabl can't resolve appears with no icon and the detail `unresolved: ...`. A built-in type appears by name, with no file to open. When the list might be incomplete, its first entry is `incomplete` with the reason.
+
+The first request reads every class file. After that, the daemon rereads them in the background whenever something changes, so subtypes are ready the next time you ask. If a request does have to wait more than a moment, it shows progress as a count of class files read.
