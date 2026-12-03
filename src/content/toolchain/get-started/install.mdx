@@ -22,7 +22,7 @@ oxabl's own CI builds and tests it on Linux and Windows. There's no macOS releas
 The script installs the newest release in `~/.local/bin`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/oxabl-project/oxabl/master/scripts/install.sh | sh
+curl -fsSL https://oxabl.org/install | sh
 ```
 
 ### Windows
@@ -30,7 +30,7 @@ curl -fsSL https://raw.githubusercontent.com/oxabl-project/oxabl/master/scripts/
 Run this in PowerShell (Windows PowerShell 5.1 or PowerShell 7). It installs the newest release in `%LOCALAPPDATA%\oxabl\bin`:
 
 ```powershell
-irm https://raw.githubusercontent.com/oxabl-project/oxabl/master/scripts/install.ps1 | iex
+irm https://oxabl.org/install.ps1 | iex
 ```
 
 Both scripts check the download against the release's SHA-256 and start it once before they replace an older binary. If anything fails, your old binary stays as it was.

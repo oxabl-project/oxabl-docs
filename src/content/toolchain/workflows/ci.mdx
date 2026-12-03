@@ -42,7 +42,7 @@ jobs:
 
 - **Pin the version.** `--version 9.0.0` keeps every run on the same release, so a new rule can't fail a pull request that didn't change. Raise it on purpose, and change the cache key with it.
 - **Cache the binary.** Installing compiles oxabl from source. The cache keeps the compiled binary, so later runs skip the install.
-- **Faster on Linux x86_64.** The release binary needs no compile: `curl -fsSL https://raw.githubusercontent.com/oxabl-project/oxabl/master/scripts/install.sh | OXABL_VERSION=9.0.0 sh` puts it in `~/.local/bin`, which must be on `PATH`.
+- **Faster on Linux x86_64.** The release binary needs no compile: `curl -fsSL https://oxabl.org/install | OXABL_VERSION=9.0.0 sh` puts it in `~/.local/bin`, which must be on `PATH`.
 - To make the check required, add the `oxabl` job to the branch's required status checks.
 
 ## GitLab CI
