@@ -91,7 +91,7 @@ An encrypted (XCODE) file isn't checked, and by default that doesn't fail the ru
           path: oxabl-report.json
 ```
 
-The [JSON shape](/toolchain/commands/check/#json-output) isn't a stable contract yet, so check its `version` in anything that reads it.
+The [JSON shape](/toolchain/commands/check/#json-output) is versioned: check its `version` in anything that reads it, because it changes when the shape does.
 
 ## Use `check`, not `format --check`
 

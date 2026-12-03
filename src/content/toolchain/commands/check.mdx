@@ -251,7 +251,7 @@ oxabl check src --no-format --json
 
 The exit code is the same as for text. With `--baseline`, the report also has a `baseline` key with the counts, and `diagnostics` holds only new findings. With `--include-findings`, it has an `include_diagnostics` array when there are any. With `--summary` it has a `summary` object, and with `--fix` a `fix` object. `include_files_checked`, `encrypted_files` and `withheld_files` show up when they aren't zero.
 
-The shape isn't a stable contract yet. `version` changes when it does, so check it in a script that reads the report.
+`version` changes when the shape does, so check it in a script that reads the report.
 
 ## Exit codes
 

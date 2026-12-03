@@ -177,7 +177,7 @@ Which rules run, and at what severity.
 
 A severity is `"off"`, `"hint"`, `"info"`, `"warn"` (or `"warning"`) or `"error"`. Every severity except `off` fails `oxabl check`.
 
-The `default` group is always on and can't be turned off as a group; set its rules to `off` one by one. The `strict.*` groups are off until you enable them, and their rules are in preview.
+The `default` group is always on and can't be turned off as a group; set its rules to `off` one by one. The `strict.*` groups are off until you enable them. Their rules are stricter than the defaults and can flag code that is correct, so turn them on where you want that check.
 
 ### Overrides
 

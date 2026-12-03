@@ -5,8 +5,7 @@ Progress ABL, and for [oxabl-cache](https://github.com/oxabl-project/oxabl-cache
 remote compile cache. Built with [Nimbus](https://nimbus-docs.com/) and styled to match
 [oxabl.org](https://oxabl.org).
 
-This is an early version: only some of the pages are written. It is deployed at
-[docs.oxabl.org](https://docs.oxabl.org).
+It is deployed at [docs.oxabl.org](https://docs.oxabl.org).
 
 ## Run it
 

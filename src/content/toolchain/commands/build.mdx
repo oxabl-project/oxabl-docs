@@ -7,7 +7,7 @@ sidebar:
 
 `oxabl build` compiles ABL, and only what a change reaches. It keeps a graph of which programs use which includes and classes, works out the programs that need compiling, and compiles them in dependency order on a pool of OpenEdge sessions that your own command starts. It skips what a compile cache already has.
 
-`build` is experimental. It needs OpenEdge to compile, but the planning half doesn't: `--plan` and `--print-config` work on any machine that has the source. It runs natively on Windows too. The [remote cache](#caches) is the one part that doesn't run on Windows.
+`build` needs OpenEdge to compile, but the planning half doesn't: `--plan` and `--print-config` work on any machine that has the source. It runs natively on Windows too. The [remote cache](#caches) is the one part that doesn't run on Windows.
 
 ```sh
 oxabl build [OPTIONS]
@@ -144,7 +144,7 @@ error: "nosuchrev" is not a git revision
 
 ### Plan as JSON
 
-`--plan --json` prints one document. `format` is `1`; like the other JSON output, the shape isn't a stable contract yet.
+`--plan --json` prints one document. `format` is `1`, and it changes when the shape does.
 
 ```json
 {

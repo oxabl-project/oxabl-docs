@@ -160,7 +160,7 @@ oxabl explain src/ship.p:1 --json
 }
 ```
 
-`effects` is the `direct:` lines, `summary.effects` the `transitive:` lines. In `effects`, `index` and `reason` hold the index and its explanation, or `null` and the `unknown:` reason. In `summary.effects`, `line`, `index` and `reason` are `null`, and `via` names the callee. `version` changes when the shape does; the shape isn't a stable contract yet.
+`effects` is the `direct:` lines, `summary.effects` the `transitive:` lines. In `effects`, `index` and `reason` hold the index and its explanation, or `null` and the `unknown:` reason. In `summary.effects`, `line`, `index` and `reason` are `null`, and `via` names the callee. `version` changes when the shape does, so check it in anything that reads the output.
 
 ## Exit codes
 
