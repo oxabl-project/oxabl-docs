@@ -1,0 +1,36 @@
+---
+title: Updates of the VS Code extension
+description: How the oxabl VS Code extension updates itself and the oxabl CLI from GitHub Releases, and the oxabl.updates setting that controls it.
+sidebar:
+  order: 10
+---
+
+## The extension
+
+VS Code does not update an extension that you installed from a VSIX. So this extension reads GitHub Releases itself. The `oxabl.updates` setting controls what it does:
+
+| Value | Behaviour |
+| --- | --- |
+| `auto` (default) | Checks, then downloads, verifies and installs a newer version. A message asks you to reload the window. |
+| `notify` | Checks, then asks before it installs. You can update, read the release notes, or skip that version. |
+| `off` | Never checks by itself. |
+
+When VS Code's `extensions.autoUpdate` setting is `false`, `auto` acts as `notify`.
+
+How the check works:
+
+- It asks `api.github.com` at most once a day, while VS Code runs. It checks when the extension starts and again every 6 hours, and the 24-hour limit applies to both. It never delays the editor. A check does nothing when `oxabl.updates` is `off` at that moment.
+- It looks only at releases of the extension (tags `oxabl_vscode-v<major>.<minor>.<patch>`). It ignores drafts and pre-releases.
+- It checks the SHA-256 of the VSIX against the checksum file of the release. On a mismatch it installs nothing.
+- Each download goes to its own temporary folder, which is removed after the install. Two windows that check at the same time do not share a file.
+- After an install, the extension keeps a note for the current VS Code profile. While the note is valid and the installed folder still exists, it reports the version that waits for a reload and downloads nothing. Another profile does not see the note, so it gets the update too: VS Code adds the version that is already on disk to that profile.
+- Any failure installs nothing. An automatic check stays silent and writes the reason to the **oxabl** output channel.
+- It never installs a version older than the one that runs.
+- It takes the VSIX of your platform when the release has it, so an extension without the CLI moves to one that carries the CLI. It takes the universal VSIX when the release has no VSIX for your platform. An extension that carries the CLI only takes the VSIX of its own platform. A move happens only with a newer version. An extension at 0.15.0 or older knows only the universal VSIX, so it gets the CLI one release later. For which binary the editor runs, see [Which binary the editor runs](/toolchain/vscode/install/#which-binary-the-editor-runs).
+- It talks to GitHub with Node's `http` and `https` modules, which VS Code's proxy support covers.
+
+To check by hand, run **oxabl: Check for Updates** from the Command Palette. It always checks, in every mode, and tells you the result. A manual check also offers a version that you skipped, and it says so when it cannot find a complete release (no extension release, or the newest one is not finished yet). It says "up to date" only when the newest release is not newer than the version that runs. When the newest version is already in the extensions folder, it asks you to reload the window.
+
+## The CLI
+
+The same check also updates the `oxabl` binary, but only one that the installer or this extension installed (the install record names it). It asks the binary (`oxabl self-update --check --json`) whether a newer release exists. With `auto` it runs `oxabl self-update`, shows "oxabl CLI updated to vX.Y.Z" in the status bar and restarts the language server on the new binary. With `notify` it asks first, with the same three buttons. A manual check also says when the CLI is up to date. A binary from somewhere else (`cargo install`, a path in `oxabl.server.path` that the installer did not write) is never touched; the output channel says so. The binary bundled in a platform-specific VSIX is never updated on its own: it updates with the extension. The check still updates a managed CLI beside it, and the editor runs that CLI when it is not older than the bundled binary. `OXABL_NO_SELF_UPDATE` stops the automatic CLI check too. Outside VS Code, a managed binary still checks by itself once a day when you run it.

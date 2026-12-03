@@ -1,0 +1,43 @@
+---
+title: Diagnostics and formatting in VS Code
+description: Live lint and semantic diagnostics, include context, quick fixes, source actions and format on save for Progress ABL in VS Code.
+sidebar:
+  order: 4
+---
+
+These features need a project: a folder with an `oxabl.toml`.
+
+## Live diagnostics
+
+Lint and semantic diagnostics show in the Problems panel. The rule severities come from `oxabl.toml`. An edit to `oxabl.toml` applies at once, with no reload. A finding of the `strict.handles` and `strict.nulls` rules lists the statements on its path under it, such as the `FIND ... NO-ERROR` that may leave a buffer empty or the create of a handle that leaks. Click one to go to it, also in an include file.
+
+## Include context
+
+An include file (`.i`) has no meaning alone: a variable it declares is used or unused only in a file that includes it. An open include starts in fragment mode, and the status bar says `oxabl: fragment`. Click it, or run **oxabl: Select Include Context**, to pick a root file that includes it, directly or through another include. Then the diagnostics of the include are the findings of that root with the include expanded in it, unsaved edits included, and the status bar says `oxabl: in <root>`. The list needs include paths under `[workspace.sources]` in `oxabl.toml`, and says so when there are none. The choice lasts until you close the file or the language server restarts.
+
+## Quick fixes
+
+A finding that has a fix shows a light bulb. **Quick Fix...** (Ctrl+.) offers it: **Add NO-UNDO** on a definition that lacks it. The fix is a few tokens next to the finding, written in the `keyword_case` of the project. It is never offered in an include file, in a file with a parse error, for text that an include or a preprocessor name writes, or in a program that another program includes (the server knows this after a workspace pass). The fix is for the text that the finding came from: when you type, the light bulb waits for the new findings. `diagnostics = false` turns it off. `oxabl check --fix` writes the same fixes to files.
+
+## Source actions
+
+Run **Source Action...** in the editor menu, with the whole file or a selection: **Fix keyword case** writes the keywords in the `keyword_case` of `[workspace.style]` (nothing to do under `Preserve`, the default), and **Expand keyword abbreviations** writes `DEF VAR` as `DEFINE VARIABLE`, `INT` as `INTEGER` and so on, in the same case. Only keywords change: never an identifier, a string, a comment, the text of a preprocessor line or an include, a word of a file name (`RUN src/init.p`), a class name (`NEW Log()`, `AS Int` in a file with `USING`), and not an abbreviation that the file also uses as a name (a variable `term`, a call `LOG(x)`), a member after `:` (`o:Init()`), or a word that the file declares as a name (a variable `procedure`, at every use). A file that does not parse has no source action, and a client that takes no code action literal gets none. To apply them on save, add their kinds:
+
+```json
+"editor.codeActionsOnSave": {
+  "source.fixKeywordCase.oxabl": "explicit",
+  "source.expandAbbreviations.oxabl": "explicit"
+}
+```
+
+**Organize USINGs** (`source.organizeImports`, also the editor's "Organize Imports" command) sorts the `USING` statements, removes those that nothing uses and adds those that a `NEW` needs and one class resolves. It keeps a `USING` that a string, `DYNAMIC-NEW`, `DYNAMIC-CAST`, `Class:GetClass`, an include that did not resolve or a macro may need, and the action title says why. It never changes the order of wildcards, because the compiler takes the first import that gives a name. **Strip AppBuilder markup** (`source.stripAppBuilder.oxabl`) removes the `&ANALYZE-SUSPEND` and `&ANALYZE-RESUME` lines and the other AppBuilder markers of a file that has them, and keeps all code. The file no longer opens in the AppBuilder after it.
+
+The extension needs no other setting. `oxabl fix --keyword-case`, `oxabl fix --expand-abbreviations`, `oxabl fix --organize-usings` and `oxabl fix --strip-appbuilder` make the same edits in CI.
+
+## Format on save
+
+The formatter changes ABL files only. It leaves a file that it cannot format safely byte for byte unchanged.
+
+## Format Selection
+
+Select text and run **Format Selection**. The statements that the selection touches get the layout that the whole file gives them, and no other line changes. A selection that starts or ends inside a statement takes the whole statement. When the file does not format, or the selection holds no statement, nothing changes and the `oxabl` output channel says why. This also applies to format on paste. The later lines of a comment that follows code on a line keep their indentation, unless the selection includes the block around it. Format on type is not offered.

@@ -1,0 +1,98 @@
+---
+title: Run and debug ABL in VS Code
+description: Run an ABL program, open the OpenEdge tools, and debug programs, classes and PASOE code on the AVM from VS Code with oxabl.
+sidebar:
+  order: 7
+---
+
+## Run a program and open the OpenEdge tools
+
+**oxabl: Run Program** (also the play button in the title bar of a `.p` or `.w` file) runs the active program in a new OpenEdge session in a terminal. **oxabl: Run Startup Procedure** runs the `startup` of the `[run]` table. **oxabl: Open Data Dictionary**, **Open Procedure Editor**, **Open ProEnv** and **Open AppBuilder (Windows)** open the OpenEdge tools with the same settings. The terminal keeps the output and says the exit code, then waits for Enter. `oxabl run` works in a Linux, macOS, WSL or native Windows window. On Windows the terminal is PowerShell, `gui` mode starts `prowin.exe`, the Data Dictionary and the Procedure Editor are the graphical tools, and the AppBuilder (`_ab.p`) is available. The AppBuilder needs Windows: elsewhere the command says so.
+
+The session uses the settings of the workers: the command of `[build.workers]` (its `.pf` connects the databases), its `env`, and a PROPATH made from the r-code directory and `include_paths`. A `[run]` table holds only what differs:
+
+```toml
+[run]
+mode = "batch"          # or "character"
+startup = "main.p"
+parameters = ["-param", "demo"]
+```
+
+The first run of a command from `oxabl.toml` shows the command and asks. A second program of the same command starts with no question, and a change of the command, its variables, its directory or the content of a `-pf` file asks again. **oxabl: Forget Approved Run Commands** makes each command ask again. A workspace that is not trusted runs nothing. Without OpenEdge (`DLC` is not set and `_progres` is not on the `PATH` or in `$DLC/bin`), one message says what to install or set.
+
+The OpenEdge runtime runs the r-code of a program before its source. A run waits for the build of the project to end, and warns when the r-code that it finds first is older than its source (the message names both files). Build the project again to fix it. The same session starts from a terminal with `oxabl run`, which prints the same warning. See [config.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/build-tool/config.md) (the `[run]` table) and [vscode-extension.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/vscode-extension.md).
+
+## Debug a program
+
+**oxabl: Debug Program** (also the debug entry next to the play button in the title bar of a `.p` or `.w` file, and F5) starts the active program in a new OpenEdge session under the debugger. Set a breakpoint in any ABL file first. The session stops at the breakpoint and the editor shows the line and the call stack. Continue, Pause, Step Over, Step Into, Step Out and Stop work. At a stop, the Variables view shows the parameters, the locals, the members of `THIS-OBJECT`, the buffers, the temp-tables and the datasets of the frame. You can set a variable, a parameter, a field of a temp-table or an array item to a constant; the view then shows the value that the AVM holds. The Debug Console shows the output of the program. Stop ends the OpenEdge session, and so does the end of the program.
+
+The debugger is `oxabl debug-adapter`, a Debug Adapter Protocol server, run with the binary that the extension already found. The AVM needs debugging enabled for its installation (`proDebugEnable -enable-all`, run once by an administrator). See [debugger.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/debugger.md).
+
+The command comes from `oxabl.toml`, as for **Run Program**: the command of `[build.workers]` (its `.pf` connects the databases), its `env`, its root and the PROPATH. The extension asks `oxabl run --print-command --json --mode batch`, puts the debugger's wrapper program in the place of the program, and gives the adapter the result. Behind `docker exec` or `podman exec`, it also gives the container the PROPATH (`-e PROPATH={propath}`), because the variables of the process do not reach it. The debugger ends an AVM in a container with `kill -KILL` when the protocol cannot stop it; `terminateCommand` sets another command.
+
+### In a container
+
+When `[build.workers].command` is `docker exec` or `podman exec`, a launch without `launch.json` cannot work: the AVM in the container cannot read the wrapper that the debugger writes in the temporary directory of this machine. The debugger refuses it before it starts, and asks for a `launch.json` configuration with `wrapperPath`, `wrapperAvmPath`, `host` and `port`, starting from the "Debug in a container" example below (Add Configuration gives the "oxabl: Launch in a container" snippet).
+
+### Breakpoints
+
+A breakpoint can have a condition, a hit count and a log message (right-click the red circle, **Edit Breakpoint**). A condition compares variables, parameters, fields of the current record and array items with literals, with `AND`, `OR` and `NOT` (`ipNum > 3 AND ttItem.itemName = "one"`). Text that differs from its literal only in case is not decided, because the debugger cannot see whether a variable is `CASE-SENSITIVE`: the program stops and the Debug Console says why. The hit count is `= n`, `>= n` or `% n`. A message has `{expression}` parts, and the breakpoint with a message writes it to the Debug Console and never stops. The debugger reads these texts itself and never runs program code to decide a stop. A text that it does not read (a function, a method, a property) is not set, and the breakpoint says why. In a class file a condition cannot read a value. See [debugger.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/debugger.md).
+
+You can debug more than one program at once, for example with a compound launch. Each session has its own debug port, wrapper and Debug Console. Two configurations that name the same `port` or `wrapperPath` cannot run together.
+
+### launch.json
+
+F5 with no `launch.json` debugs the active file. A `launch.json` with `"type": "oxabl"` sets more. Its snippets (**Add Configuration**) give a launch with the command of `oxabl.toml`, a class, a command of your own, a command in a container, and an attach.
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "oxabl",
+      "request": "launch",
+      "name": "Debug the current program",
+      "program": "${file}",
+      "stopOnEntry": false
+    },
+    {
+      "type": "oxabl",
+      "request": "launch",
+      "name": "Debug in a container",
+      "command": ["docker", "exec", "-i", "-e", "PROPATH={propath}", "-w", "{root}", "dev", "_progres", "-b", "-p", "{wrapper}"],
+      "program": "${file}",
+      "root": "/work",
+      "propath": ["/work"]
+    },
+    {
+      "type": "oxabl",
+      "request": "attach",
+      "name": "Attach to an AVM with -debugReady",
+      "host": "127.0.0.1",
+      "port": 9999
+    }
+  ]
+}
+```
+
+### PASOE
+
+To debug code that a PASOE agent runs, set `pasoe` in the configuration:
+
+```json
+{
+  "type": "oxabl",
+  "request": "launch",
+  "name": "Debug with the erp agent",
+  "program": "${file}",
+  "pasoe": { "instance": "/psc/wrk/erp", "application": "erp" }
+}
+```
+
+The debugger reads `conf/openedge.properties` in the instance directory (and only reads: it starts, stops and changes nothing, and it does not attach to the agent). The AVM that it starts gets the PROPATH of the agent (after the entries of `propath`), the startup parameters of the agent (`agentStartupParam`, with its `-pf` files and `-db` connections) and runs `program` or `class` under the debugger. The dialog of the first launch shows what it read: the file, the PROPATH and its section, the parameters (the value of `-P` is hidden), the connections, the `-pf` files and the lines that it did not understand. A `-pf` file that this machine cannot read (an instance in a container) is named, and the dialog asks at every launch. `avmInstance` is the instance directory as the AVM sees it (for `${CATALINA_BASE}`); `variables` gives a value for any other `${NAME}` of the file, and a reference with no value stops the launch; so does a value that the reader could not split the same way as the agent (a comma in a PROPATH entry, white space or a quote in a startup parameter). The AVM keeps the first connection of a database and only warns about a second one, so with a command from `oxabl.toml` the extension leaves out its `-pf` and `-db` words (the dialog lists them) and the agent's parameters connect the databases. In a `command` of `launch.json`, the words stay and the command's connection wins over the agent's. The extension also gives the adapter the hash of the file that the dialog showed, and the launch fails when the file changed after the question.
+
+A field that you set wins over the command of `oxabl.toml`; `env` adds to it. With `command` set, nothing is read from `oxabl.toml`. `program` is a procedure (a file of the workspace, or a name on the PROPATH); `class` starts a class with `NEW`. **Debug Program** does not start a `.cls` file on its own.
+
+### Approve a command
+
+The first launch of a command asks, in a modal dialog that shows what runs: the command with `{wrapper}`, `{root}` and `{propath}` replaced as the adapter replaces them, the variables the process gets, the directory, `root`, `wrapperPath`, `wrapperAvmPath`, the `host` the debugger connects to, the PROPATH and, when set, the terminate command. It says whether the command comes from `oxabl.toml` or from `launch.json`. The program is not part of the question, so the same command debugs another program with no question. A change of the command, a variable, the directory, `root`, the wrapper paths, the `host`, the `-pf` content or the terminate command asks again, and so does a change of the PROPATH when a command word uses `{propath}`, `env` names a `PROPATH`, or the command is in `launch.json`. `cwd` and `wrapperPath` must be absolute, and the directory of `wrapperPath` must be yours and closed to your group and to others. The content of the `-pf` files that a `-pf` file names, and of the file of a `PROSTARTUP` in `env`, is part of the key too. A file that this machine cannot read (a path inside a container), a `-pf` or a `PROSTARTUP` inside a shell string, or too many nested files, cannot be checked: the dialog says so, asks at every launch and keeps no approval. The adapter removes an existing file at `wrapperPath` only when it is an old wrapper of its own; any other file stops the launch. An attach to a `host` other than this machine asks first (host and port); an attach to `127.0.0.1`, `localhost` or `::1` asks nothing. **oxabl: Forget Approved Run Commands** makes each run and debug command ask again. A workspace that is not trusted starts no debugger, no adapter and no AVM; an attach is refused too.

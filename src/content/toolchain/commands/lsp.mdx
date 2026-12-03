@@ -15,13 +15,7 @@ The command has no options.
 
 ## Use it in VS Code
 
-The VS Code extension starts `oxabl lsp` for you. It isn't on the Marketplace: download `oxabl-vscode-<version>.vsix` from the newest release whose tag starts with `oxabl_vscode-v` on the [releases page](https://github.com/oxabl-project/oxabl/releases), then install it:
-
-```sh
-code --install-extension oxabl-vscode-<version>.vsix
-```
-
-The extension looks for the `oxabl` binary in the `oxabl.server.path` setting, then in `~/.local/bin`, then on your `PATH`, and offers to install it if it finds none. Open the folder that holds your `oxabl.toml`. Run **oxabl: Restart Server** after you install or update the binary. The extension's README, in the oxabl repository, lists its settings and commands.
+The [VS Code extension](/toolchain/vscode/) starts `oxabl lsp` for you, with the binary that it carries or finds. [Install](/toolchain/vscode/install/) says how to get it and which binary it runs, and [Settings](/toolchain/vscode/settings/) lists its settings.
 
 ## Use it in another editor
 
