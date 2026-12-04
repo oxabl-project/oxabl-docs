@@ -30,11 +30,11 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cargo/bin/oxabl
-          key: oxabl-9.0.0-${{ runner.os }}
+          key: oxabl-10.0.1-${{ runner.os }}
 
       - name: Install oxabl
         if: steps.cache-oxabl.outputs.cache-hit != 'true'
-        run: cargo install oxabl --locked --version 9.0.0
+        run: cargo install oxabl --locked --version 10.0.1
 
       - name: Check ABL
         run: oxabl check .
@@ -42,7 +42,7 @@ jobs:
 
 - **Pin the version.** `--version 9.0.0` keeps every run on the same release, so a new rule can't fail a pull request that didn't change. Raise it on purpose, and change the cache key with it.
 - **Cache the binary.** Installing compiles oxabl from source. The cache keeps the compiled binary, so later runs skip the install.
-- **Faster on Linux x86_64.** The release binary needs no compile: `curl -fsSL https://oxabl.org/install | OXABL_VERSION=9.0.0 sh` puts it in `~/.local/bin`, which must be on `PATH`.
+- **Faster on Linux x86_64.** The release binary needs no compile: `curl -fsSL https://oxabl.org/install | OXABL_VERSION=10.0.1 sh` puts it in `~/.local/bin`, which must be on `PATH`.
 - To make the check required, add the `oxabl` job to the branch's required status checks.
 
 ## GitLab CI
@@ -51,7 +51,7 @@ jobs:
 oxabl:
   image: rust:1.99
   script:
-    - cargo install oxabl --locked --version 9.0.0
+    - cargo install oxabl --locked --version 10.0.1
     - oxabl check .
 ```
 
@@ -62,7 +62,7 @@ The `rust` image has Cargo. A failed `oxabl check` fails the job.
 Install Rust on the runner, then run the same two commands:
 
 ```sh
-cargo install oxabl --locked --version 9.0.0
+cargo install oxabl --locked --version 10.0.1
 oxabl check .
 ```
 
