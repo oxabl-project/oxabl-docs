@@ -1,0 +1,130 @@
+---
+title: oxabl init
+description: Generate oxabl.toml for an ABL project from openedge-project.json, a PDSOE .propath file, or a directory scan, with local OpenEdge runtime detection.
+sidebar:
+  order: 0
+---
+
+**oxabl 10.1.0 and later.** Earlier versions don't have `oxabl init`.
+
+`oxabl init` creates an [`oxabl.toml`](/toolchain/configure/oxabl-toml/) at the root of an ABL project. It imports settings from an existing `openedge-project.json` or PDSOE `.propath` file when one is present, or scans the project directory when neither exists. It also checks standard locations on your machine for an OpenEdge installation so it can fill in `proversion` and print setup notes.
+
+```sh
+oxabl init [OPTIONS] [DIR]
+```
+
+Run it from the project root, or pass the project directory as `[DIR]`:
+
+```sh
+oxabl init
+```
+
+```text
+source: openedge-project.json (profile default)
+imported: workspace.name = "acme"
+imported: workspace.sources.directories = 1 entry
+imported: workspace.sources.include_paths = 2 entries
+imported: workspace.schema.files = 1 entry
+imported: workspace.preprocessor.databases = 1 entry
+imported: workspace.preprocessor.proversion = "12.8"
+note: OpenEdge 12.8.4 found at /usr/dlc (DLC)
+note: set OXABL_DLC_SOURCES=/usr/dlc on this machine to resolve "$DLC/..." include paths
+note: to enable `oxabl build`, uncomment [build] in oxabl.toml and set command = ["/usr/dlc/bin/_progres", "-b", "-q", "-p", "{program}"]
+created oxabl.toml
+```
+
+In VS Code, run **oxabl: Initialize Project** from the Command Palette to run `oxabl init` on a workspace folder and open the generated `oxabl.toml`.
+
+## What it imports
+
+`oxabl init` picks one source in this order:
+
+1. **`openedge-project.json`** (Riverside Software's ABL extension format) in `DIR`.
+2. **`.propath`** (Progress Developer Studio for OpenEdge XML) in `DIR`.
+3. **Directory scan** of `DIR` when neither file exists, or when you pass `--no-import`.
+
+Use `--from <FILE>` to import a specific `openedge-project.json` or `.propath` file instead of auto-detecting.
+
+### From `openedge-project.json`
+
+`oxabl init` reads JSON with `//` and `/* */` comments and trailing commas. It selects the profile named by `--profile`, else the active profile in `.vscode/profile.json`, else `default`, and merges any `inherits` chain.
+
+| `openedge-project.json` | `oxabl.toml` |
+| --- | --- |
+| `name` | `workspace.name` (falls back to the directory name). |
+| `buildPath` (`type: "source"`, `"propath"`) | `workspace.sources.directories`, `workspace.sources.include_paths`, and `workspace.sources.exclude`. Procedure libraries (`.pl`) and `$DLC/...` paths are kept as include paths. |
+| `dbConnections` | `workspace.schema.files` (from `schemaFile`), `workspace.preprocessor.databases` (from `name`), and `workspace.schema.aliases` (from `aliases`). Connection strings, passwords, and `.pf` arguments are never read or written. |
+| `charset` | `workspace.sources.encoding` (`utf-8`, `iso-8859-1`, or `windows-1252`). |
+| `oeversion`, `preprocessor.*`, `graphicalMode` | `[workspace.preprocessor]` (`proversion`, `opsys`, `window_system`, `batch_mode`, `process_architecture`). |
+| `mainFileExtensions` | `workspace.sources.root_extensions`. |
+| `rcode` / `build` output paths | Commented `[build]` template hint. |
+
+Paths outside the project directory (for example absolute paths or `../` paths) are skipped and reported on stderr so the generated `oxabl.toml` stays portable across machines.
+
+### From `.propath`
+
+`oxabl init` parses PDSOE `.propath` XML (`<propath>` / `<propathentry>`) and maps `@{ROOT}` paths below the project root:
+
+| `.propath` | `oxabl.toml` |
+| --- | --- |
+| `kind="src"` | `workspace.sources.directories` and `workspace.sources.include_paths`. |
+| `kind="dir"`, `"folder"`, `"prog"`, `"lib"` | `workspace.sources.include_paths` (including `.pl` libraries). |
+| `exclude` | `workspace.sources.exclude`. |
+| `output` | Commented `[build]` template hint. |
+| `<propath version="...">` | Note or hint for `workspace.preprocessor.proversion`. |
+
+Workspace variables such as `@{WORK}` and Eclipse container entries (`kind="con"`) are reported as skipped on stderr.
+
+### Directory scan
+
+When no `openedge-project.json` or `.propath` is present (or with `--no-import`), `oxabl init` performs a bounded scan of `DIR` for ABL source directories (`.p`, `.w`, `.cls`, `.i`, `.v`) and `.df` schema files, skipping build, hidden, and vendor folders (`.git`, `.oxabl`, `node_modules`, `target`).
+
+## Local OpenEdge runtime scan
+
+Unless you pass `--no-runtime-scan`, `oxabl init` passively checks for a local OpenEdge installation:
+
+- The `DLC` environment variable.
+- `PATH` entries pointing to an OpenEdge `bin` directory (`_progres`, `prowin`, `prowin32`).
+- Standard install directories: `/usr/dlc`, `/usr/oe*`, `/opt/progress/*`, `/opt/openedge/*` on Linux; `C:\Progress\OpenEdge*`, `C:\DLC*` on Windows.
+
+The scan reads only the OpenEdge `version` file and checks whether `bin` executables and `src` exist. It never starts `_progres`, `prowin`, or Docker.
+
+- If the project did not declare a version, `oxabl init` sets `workspace.preprocessor.proversion` from the local `version` file.
+- If the project version differs from the local install, `oxabl init` keeps the project's version and prints a `warning:` on stderr.
+- Machine-specific paths (`DLC`, `OXABL_DLC_SOURCES`, and the `[build.workers]` command) are printed only as `note:` lines on stderr. They are **never** written into `oxabl.toml`.
+
+## Safety rules
+
+- **Never overwrites by default.** If `oxabl.toml` already exists in `DIR`, `oxabl init` exits `1` without changing it. Pass `--force` to replace it (written via a temporary file and rename), or `--stdout` / `--dry-run` to preview first.
+- **No active `[build]` section.** `oxabl build` owns its output directory and cleans unknown files in it, so `oxabl init` always leaves `[build]` commented out as a template for you to review and enable deliberately.
+- **No secrets or host paths.** Database connection strings (`connect`), credentials, and machine-local filesystem paths are never written to `oxabl.toml`.
+- **Self-verified output.** Before writing, `oxabl init` parses the rendered TOML with oxabl's own config loader and verifies that it matches the plan.
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `[DIR]` | Project directory where `oxabl.toml` is written. Defaults to `.`. |
+| `--force` | Replace an existing `oxabl.toml`. Cannot be combined with `--stdout`. |
+| `--dry-run` | Write nothing; print the full report to stderr and `would create` / `would replace` to stdout. Cannot be combined with `--stdout`. |
+| `--stdout` | Print the generated `oxabl.toml` to stdout and write no file (report still goes to stderr). |
+| `--from <FILE>` | Import this `openedge-project.json` or `.propath` instead of auto-detecting in `DIR`. Cannot be combined with `--no-import`. |
+| `--profile <NAME>` | Select a named profile from `openedge-project.json`. Defaults to `.vscode/profile.json`, else `default`. Cannot be combined with `--no-import`. |
+| `--no-import` | Ignore `openedge-project.json` and `.propath` and scan `DIR` instead. |
+| `--no-runtime-scan` | Skip looking for a local OpenEdge installation. |
+
+## Output and exit codes
+
+- **stdout**: `created <path>`, `replaced <path>`, `would create <path>`, `would replace <path>`, or (with `--stdout`) the generated `oxabl.toml` text.
+- **stderr**: prefixed report lines (`source:`, `imported:`, `skipped:`, `warning:`, `note:`), or `error:` lines on failure.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | `oxabl.toml` was created, replaced, previewed (`--dry-run`), or printed (`--stdout`). |
+| `1` | Refused or failed: `oxabl.toml` already exists without `--force`, source file is missing/unreadable/malformed, unknown `--profile`, or a file write failed. |
+| `2` | Invalid command-line arguments (conflicting flags, missing `DIR`, or `DIR` is not a directory). |
+
+## Next
+
+- [`oxabl.toml` reference](/toolchain/configure/oxabl-toml/): every table and key you can tune after generating the file.
+- [`oxabl check`](/toolchain/commands/check/): run your first lint and format check on the project.

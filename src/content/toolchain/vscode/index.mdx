@@ -12,9 +12,9 @@ The oxabl extension for VS Code covers Progress ABL files (`.p`, `.w`, `.cls`, `
 
 ## Getting started
 
-1. Create an [`oxabl.toml`](/toolchain/configure/oxabl-toml/) at the root of the ABL sources. Without one, you get highlighting only. To build, it needs `[build.workers].command` and `[build].output`.
-2. [Install the extension](/toolchain/vscode/install/). The extension of your platform carries the `oxabl` CLI, so you need no second install. A marketplace install [updates](/toolchain/vscode/updates/) with your editor.
-3. Open the folder that holds your `oxabl.toml`.
+1. [Install the extension](/toolchain/vscode/install/). The extension of your platform carries the `oxabl` CLI, so you need no second install. A marketplace install [updates](/toolchain/vscode/updates/) with your editor.
+2. Open your ABL project folder in VS Code.
+3. Run **oxabl: Initialize Project** from the Command Palette to generate [`oxabl.toml`](/toolchain/configure/oxabl-toml/) (importing `openedge-project.json` or `.propath`, or scanning the folder — see [`oxabl init`](/toolchain/commands/init/)), or create `oxabl.toml` by hand. Without one, you get highlighting only. To build, uncomment and configure `[build]` with `[build.workers].command` and `[build].output`.
 4. Trust the folder. A build runs the worker command from `oxabl.toml`, so nothing builds in a folder you haven't trusted.
 5. Wait for the first build. With an empty cache it compiles every unit, which can take minutes. After that, a save compiles only what it changed.
 6. The default output needs nothing in `.gitignore`: the CLI writes one into `.oxabl/`. Add any output directory outside `.oxabl/` (such as `build`) yourself. An older CLI also needs `.oxabl/` there.

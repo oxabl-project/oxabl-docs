@@ -51,7 +51,7 @@ The two `LINT0001` errors aren't real. `piOrder` is defined in `order-vars.i`, a
 
 ## 2. Tell oxabl where your includes are
 
-Create `oxabl.toml` in the project's root:
+Run [`oxabl init`](/toolchain/commands/init/) in the project's root to generate `oxabl.toml` automatically (from `openedge-project.json`, `.propath`, or a directory scan), or create a minimal `oxabl.toml` by hand:
 
 ```toml title="oxabl.toml"
 [workspace]
