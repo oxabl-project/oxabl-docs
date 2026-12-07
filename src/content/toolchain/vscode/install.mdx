@@ -34,6 +34,10 @@ You can also install it from a GitHub release. **The marketplace versions are re
 
 In a WSL window, the extension runs in WSL, so install it there using one of the methods above while connected to WSL. For the GitHub release option, run the `code` command in the WSL terminal, or use **Install from VSIX…** while the WSL window is open. See [Windows and WSL](#windows-and-wsl).
 
+## Set up your project
+
+After installing, open your ABL folder and run **oxabl: Initialize Project** from the Command Palette. It runs [`oxabl init`](/toolchain/commands/init/) with the extension's binary, imports `openedge-project.json` or `.propath` (or scans the folder), and opens the new `oxabl.toml` for review.
+
 
 ## Which binary the editor runs
 

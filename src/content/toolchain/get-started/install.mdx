@@ -70,6 +70,18 @@ oxabl 10.0.1
 
 `oxabl --help` lists the commands. Each one is described in the [command reference](/toolchain/commands/).
 
+## Initialize a project
+
+From the root of an ABL project, run:
+
+```sh
+oxabl init
+```
+
+`oxabl init` creates [`oxabl.toml`](/toolchain/configure/oxabl-toml/) by importing `openedge-project.json` or `.propath` if present, or by scanning the directory and checking for a local OpenEdge installation. See [`oxabl init`](/toolchain/commands/init/) for all options.
+
+If you use VS Code, you can skip the standalone CLI install: the [VS Code extension](/toolchain/vscode/install/) bundles the `oxabl` binary and provides the **oxabl: Initialize Project** command from the Command Palette.
+
 ## Update
 
 A binary from the install scripts updates itself:
@@ -93,4 +105,5 @@ For a Cargo install, run the install command again. Cargo replaces `oxabl` when 
 
 ## Next
 
-[Quick start](/toolchain/get-started/quick-start/): check and format a project in five minutes.
+- [`oxabl init`](/toolchain/commands/init/): generate `oxabl.toml` from `openedge-project.json`, `.propath`, or a directory scan.
+- [Quick start](/toolchain/get-started/quick-start/): check and format a project in five minutes.
