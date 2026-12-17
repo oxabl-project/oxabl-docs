@@ -91,16 +91,43 @@ Where oxabl finds your code, and how it reads it.
 | `root_extensions` | list of strings | `["p", "w", "cls", "v"]` | The extensions a directory walk checks, without the dot, in any case. The list replaces the default, so keep the ones you still need. `i` is refused with a warning, because an include file is never checked on its own. |
 | `run_extensions` | list of strings | `["p", "w"]` | The extensions tried, in order, for a `RUN` target written without one (`RUN post-order`). |
 | `case_insensitive_lookup` | boolean | `false` | Also finds a file whose name differs in case from the one in the source, such as `RUN lib/shiporder.p` for `lib/ShipOrder.p`. For a tree written on Windows and checked on Linux. It costs more on every miss. |
-| `encoding` | `"utf-8"`, `"windows-1252"` or `"iso-8859-1"` | `"utf-8"` | How every file is decoded: programs, includes, classes and `.df` files. `oxabl format` writes a file back in the same encoding. A file with a UTF-8 byte order mark is always read as UTF-8. |
+| `encoding` | a code page name, see [Source encodings](#source-encodings) | `"utf-8"` | How every file is decoded: programs, includes, classes and `.df` files. `oxabl format` writes a file back in the same encoding. A file with a UTF-8 byte order mark is always read as UTF-8. |
 | `fallback_encoding` | same values, or unset | unset | With `encoding = "utf-8"`, the encoding for a file that isn't valid UTF-8. For a tree that mixes the two. |
 | `exclude` | list of globs | `[]` | Files and directories that no directory walk reads, relative to `oxabl.toml` and written with `/`. `*` stays in one directory, `**` crosses directories, and a directory matches every file under it. `oxabl check`, `oxabl check --watch`, `oxabl format`, the language server, the class listing and `oxabl build` all apply it. A file you name on the command line is still read. |
 | `directories` | list of paths | `[]` | The directories `oxabl build` walks for programs to compile. Empty means the whole workspace root. A path that isn't a directory is a build error. `oxabl check` and `oxabl format` use the path you give them, not this key. |
 
-`encoding` also accepts `utf8`, `cp1252` and `latin1`. Without an `encoding` that fits, a single-byte file can't be read:
+Without an `encoding` that fits, a single-byte file can't be read:
 
 ```text
 error: cannot read src/app/latin.p: not valid UTF-8 (invalid byte at offset 55); set `[workspace.sources] encoding` for a single-byte source
 ```
+
+### Source encodings
+
+`encoding` and `fallback_encoding` take UTF-8 or a single-byte code page:
+
+| Name | Also written | Code page |
+| --- | --- | --- |
+| `utf-8` | `utf8` | UTF-8 |
+| `iso-8859-1` to `iso-8859-10`, `iso-8859-15` | `latin1` to `latin6`, `latin9` for the Latin ones | ISO 8859: Western, Central European, Cyrillic (`-5`), Arabic (`-6`), Greek (`-7`), Hebrew (`-8`), Turkish (`-9`) |
+| `windows-1250` to `windows-1258`, `windows-874` | `cp1250` to `cp1258`, `cp874` | Windows code pages |
+| `ibm437`, `ibm775`, `ibm850`, `ibm852`, `ibm855`, `ibm857`, `ibm858`, `ibm860`, `ibm861`, `ibm862`, `ibm863`, `ibm865`, `ibm866` | `cp437`, `cp850`, `cp866` and so on | DOS code pages |
+| `koi8-r`, `koi8-u` | | KOI8 Cyrillic |
+| `roman8` | `hp-roman8` | HP Roman-8 |
+| `tis-620` | `620-2533` | Thai |
+
+You can write a name the way OpenEdge or your editor writes it: `IBM866`, `1251`, `ISO8859-15`, `KOI8-R` and `ROMAN-8` all work. Case, `-`, `_` and spaces don't count, and a bare number is a Windows or an IBM code page. `oxabl init` reads the `charset` of `openedge-project.json` the same way and writes the name in the first column.
+
+A Cyrillic tree stored in the DOS code page, compiled with `-cpstream IBM866`:
+
+```toml
+[workspace.sources]
+encoding = "ibm866"
+```
+
+- **Names stay ASCII.** The code page matters for comments and strings. oxabl, like the compiler with its default tables, takes only ASCII letters in the name of a variable, table or procedure.
+- **Undefined bytes.** A byte that a code page leaves undefined reads as U+FFFD. `oxabl check` still checks the file, but `oxabl format` and `oxabl check --fix` won't write it back.
+- **Multi-byte code pages** (Shift-JIS, EUC, GB2312, Big5, KSC5601) aren't supported yet.
 
 oxabl only looks where it's told. With no `include_paths`, it doesn't report names from other files as undefined, because it hasn't looked. With paths set, a `RUN` target, `USING` import or `NEW` that none of them supplies is `LINT0001`:
 

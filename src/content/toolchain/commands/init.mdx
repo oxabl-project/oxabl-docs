@@ -54,7 +54,7 @@ Use `--from <FILE>` to import a specific `openedge-project.json` or `.propath` f
 | `name` | `workspace.name` (falls back to the directory name). |
 | `buildPath` (`type: "source"`, `"propath"`) | `workspace.sources.directories`, `workspace.sources.include_paths`, and `workspace.sources.exclude`. Procedure libraries (`.pl`) and `$DLC/...` paths are kept as include paths. |
 | `dbConnections` | `workspace.schema.files` (from `schemaFile`), `workspace.preprocessor.databases` (from `name`), and `workspace.schema.aliases` (from `aliases`). Connection strings, passwords, and `.pf` arguments are never read or written. |
-| `charset` | `workspace.sources.encoding` (`utf-8`, `iso-8859-1`, or `windows-1252`). |
+| `charset` | `workspace.sources.encoding`, for UTF-8 and every single-byte code page in [Source encodings](/toolchain/configure/oxabl-toml/#source-encodings). OpenEdge spellings such as `1252` and `IBM866` are understood. |
 | `oeversion`, `preprocessor.*`, `graphicalMode` | `[workspace.preprocessor]` (`proversion`, `opsys`, `window_system`, `batch_mode`, `process_architecture`). |
 | `mainFileExtensions` | `workspace.sources.root_extensions`. |
 | `rcode` / `build` output paths | Commented `[build]` template hint. |
