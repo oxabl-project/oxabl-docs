@@ -226,15 +226,31 @@ oxabl build
 
 A build takes the workspace lock, refreshes the graph, starts the workers and works out the plan with a compile key for each program. A program whose key is in the compile cache is installed from it. The others compile on the workers, each after the programs it depends on. A program that fails is tried once more at the end.
 
-The build then prints what failed, with the compiler messages of each failed program, and one line of counts:
+The build then prints one line for each program it touched, with the compiler messages of the program below it, and one line of counts:
 
 ```text
-failed    src/ar/bad.p
-  error 1234 src/ar/bad.p:1:1: Syntax error
-compiled 3, failed 1, 0 up to date in 0.3s
+failed     src/bad.p
+  error 1234 src/bad.p:2:1: FAKE-FAIL
+up to date src/post.p
+  warning 2345 src/post.p:1:1: FAKE-WARN
+compiled   src/ship.p
+compiled 1, failed 1, 1 up to date, 1 warning in 0.1s
+local: 1 sets offered, 1 stored
 ```
 
-A program that compiled with warnings is listed too (`compiled  <path>`), under its messages. The counts line adds these when they're not zero:
+The first word is the outcome, padded to 10 columns, and the lines are sorted by program:
+
+| Outcome | Meaning |
+| --- | --- |
+| `compiled` | The program compiled on a worker. |
+| `fetched` | A cache gave its r-code. |
+| `failed` | The compile failed, also after the retry. |
+| `not run` | It didn't run because of `--fail-fast` or a cancel. |
+| `up to date` | Nothing changed. oxabl lists it only when it has messages, or with `--all`. |
+
+A message is one line under its program, `<error|warning> <number> <file>:<row>:<column>: <text>`. The `file` is the file the compiler names, so a message in an include names the include. A message with no position has no `:<row>:<column>`, as in `warning 214 src/n.p: <text>`.
+
+When programs are skipped (see [Reasons](#reasons)), one line says `skipped N, see --all`. The counts line adds these when they're not zero:
 
 | Count | Meaning |
 | --- | --- |
@@ -242,10 +258,52 @@ A program that compiled with warnings is listed too (`compiled  <path>`), under 
 | `(N tainted)` | Programs compiled after a program they depend on failed. A tainted program is never cached. |
 | `not run N` | Programs that didn't run because of `--fail-fast` or a cancel. |
 | `skipped N` | Programs that can't compile where they are. |
+| `N warnings` | The warnings among the messages listed, also those kept for programs that didn't compile (see below). |
 
 When a cache is in use, a last line says what it did, such as `local: 12 sets offered, 12 stored`.
 
 A program that fails to compile doesn't hold back the programs that use it. They compile and are marked tainted, and the next build compiles them again.
+
+### Compiler messages
+
+oxabl keeps the compiler messages of each program in its store and in each cache entry. A warning doesn't vanish after the build that showed it: a build that finds the program up to date, or fetches it from a cache, lists it as `up to date` or `fetched` with the messages of the compile that made its r-code. They stay until a compile no longer gives them.
+
+```text
+up to date src/post.p
+  warning 2345 src/post.p:1:1: FAKE-WARN
+compiled 0, 2 up to date, 1 warning in 0.0s
+```
+
+The same holds for the report, the events and the Problems panel of [VS Code](/toolchain/vscode/build/#problems). A program keeps at most 500 messages. A longer list shows the first 499 and one `warning` with number `0` from oxabl, which counts the others and isn't in `summary.warnings`.
+
+Two flags change what the text lists:
+
+- `--quiet` lists only the programs that failed or didn't run, and the programs with messages, then the counts. A clean program that compiled has no line. It changes the console only, not the log.
+- `--all` also lists every `up to date` program, and each skipped program with its reason. It can't be combined with `--json` in a build, because the report already holds every program the build touched.
+
+```text
+up to date src/a.p
+failed     src/a0.p
+  error 1234 src/a0.p:2:1: FAKE-FAIL
+compiled   src/b.p
+skipped    src2/a.p
+  shadowed-by: src/a.p
+compiled 1, failed 1, skipped 1, 1 up to date in 0.0s
+```
+
+### The build log
+
+Each build that ends with a report writes its text to `.oxabl/build/logs/<build id>/build.log`, and copies it to `.oxabl/build/logs/latest.log`. The log has the default level of the text, whatever flags you pass: `--quiet` shortens the console output, not the log. It starts with the notes the build made, each as `warning: <note>`. The `log` field of the report holds the path of `build.log`. A build that stops before it starts, or ends with a fatal error, writes no log. oxabl keeps the log directories of the last five builds.
+
+```sh
+cat .oxabl/build/logs/latest.log
+```
+
+The directory of a build also holds the log of each worker that printed anything outside the worker protocol. oxabl removes a worker log that stayed empty. The logs live under `[build].state`, `.oxabl/build` by default.
+
+### After an upgrade
+
+The first build after an upgrade to oxabl 11.0.0 compiles every program once. The store format changed, because it now keeps the compiler messages, and cache entries are filed under a new key. oxabl doesn't read old entries of the local or the remote cache, and they leave by eviction. Later builds compile only what changed.
 
 ### In CI
 
@@ -254,6 +312,21 @@ oxabl build --report oxabl-build.json
 ```
 
 `--report <file>` writes the result as JSON when the build ends, even when programs failed, and leaves the console output as it is. A build that stops before it starts (exit `2` or `3`) writes no report. Upload the file as an artifact. `--json` prints the same document to stdout instead of the text.
+
+The report has the exit code, a `summary` of counts (`compiled`, `fetched`, `failed`, `skipped`, `not_run`, `up_to_date`, `warnings` and more), the path of the text log in `log`, and `units`. A unit has a `path`, a `status` (`ok`, `fail`, `skipped`, `not-run` or `up-to-date`), a `reason` and `messages[]`:
+
+```json
+{
+  "path": "src/post.p",
+  "status": "up-to-date",
+  "reason": "",
+  "messages": [
+    { "type": "warning", "number": 2345, "file": "src/post.p", "row": 1, "column": 1, "text": "FAKE-WARN" }
+  ]
+}
+```
+
+A message's `type` is `warning` or `error`, and its `file` can be an include. A `row` and `column` of `0` mean no position. The report lists an up-to-date program only when it has messages, so a gate on `summary.warnings` sees the warnings that earlier builds kept.
 
 Pin the oxabl version as in [Run oxabl in CI](/toolchain/workflows/ci/). Most CI systems set `CI`, which puts the build in the `read-only` cache mode: it fetches from the remote cache and writes nothing. A job that should fill the cache sets `OXABL_CACHE_MODE=ci`; see [Caches](#caches).
 
@@ -270,7 +343,7 @@ Gate on the exit code: `1` means a program failed to compile.
 {"compiled":3,"event":"summary","exit":1,"failed":1,"fetched":0,"skipped":0}
 ```
 
-The events are `build-started`, `unit-started`, `message`, `unit-finished`, `unit-fetched`, `worker-lost` and, last, `summary`. `--events` and `--json` can't be combined. Their fields, and the report's, are listed in [What `oxabl build` reports](https://github.com/oxabl-project/oxabl/blob/master/docs/build-output.md).
+The events are `build-started`, `unit-started`, `message`, `unit-finished`, `unit-fetched`, `unit-up-to-date`, `worker-lost` and, last, `summary`. The `message` events of a program come before its `unit-finished`, `unit-fetched` or `unit-up-to-date`. `build-started` has `kept_messages: true` when the stream names every program with messages, up-to-date ones included. `--events` and `--json` can't be combined. Their fields, and the report's, are listed in [What `oxabl build` reports](https://github.com/oxabl-project/oxabl/blob/master/docs/build-output.md).
 
 ### From an editor or a wrapper
 
@@ -327,7 +400,7 @@ Without `--plan`, `--probe`, `--print-config`, `--view` or `--check-syntax`, `bu
 
 | Option | What it does |
 | --- | --- |
-| `--all` | With `--plan`, also lists the programs that don't need to rebuild. |
+| `--all` | With `--plan`, also lists the programs that don't need to rebuild. In a build, also lists every `up to date` program and each skipped program with its reason. Not with `--json` in a build. |
 | `--files <PATH>...` | Treats these files as changed. In a plan, lists the programs that reach them. In a build, compiles them too. Paths are relative to the current directory. Not with `--probe` alone. |
 | `--since <REV>` | With `--plan`, treats every file that differs from this git revision as changed. Not with `--files`. |
 
@@ -344,6 +417,7 @@ Without `--plan`, `--probe`, `--print-config`, `--view` or `--check-syntax`, `bu
 | Option | What it does |
 | --- | --- |
 | `--json` | Prints the plan, the probe, the configuration, the view or the build report as one JSON document. |
+| `--quiet` | In a build, lists only the programs that failed or didn't run and the programs with messages, then the counts. Not with `--plan` or `--json`. |
 | `--events` | Writes one JSON object per event to stdout while building. Not with `--plan`, `--probe` or `--json`. |
 | `--report <FILE>` | Writes the per-program results to this file as JSON. Not with `--plan` or `--probe`. |
 

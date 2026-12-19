@@ -48,7 +48,9 @@ unit main <main> @1
 unit procedure reprice @3
   direct: read Customer exclusive-lock once @4 index=CustNum (primary; tie=none; whole=true; equality=0; range=false)
   direct: read Customer no-lock per-row @5 index=CustNum (unique-equality; tie=none; whole=false; equality=1; range=false)
+    fields: read CustNum
   direct: update Customer n/a per-row @6
+    fields: written Name
   summary: partial
     unknown: call:dynamic
   transitive: read Customer no-lock per-row
@@ -60,7 +62,7 @@ unit procedure reprice @3
 
 The first line names the file. Every line number in the output, here and in `:LINE`, counts in the text after includes are expanded, which is why the header says `(expanded lines)`. Each unit follows, as `unit <kind> <name> @<line>`. The kind is `main`, `procedure`, `function`, `method`, `constructor`, `destructor`, `property-get`, `property-set`, `trigger` or `db-trigger`; the main block has no name and shows `<main>`.
 
-A unit has three kinds of line.
+A unit has three kinds of line. A `direct:` line can have a `fields:` line under it, and a `join:` line for each join, described in [Fields, joins and relations](#fields-joins-and-relations).
 
 **`direct:`** is what the unit does itself, one line per statement that touches a table:
 
@@ -81,6 +83,30 @@ The index is oxabl's estimate of what the compiler chooses, not something it rea
 **`summary:`** says whether oxabl knows everything the unit does once its calls are followed. `complete` means every call was followed. `partial` means something wasn't, and each reason follows on its own `unknown:` line: `call:dynamic` for a `RUN VALUE(...)` or `DYNAMIC-FUNCTION`, `call:not-found` for a program no search path supplies, `call:handle`, `call:method` and others for a call whose target depends on a run-time object, `unit:recovered-parse` when part of the file didn't parse, and `bound` when a size limit stopped the analysis. A unit that calls itself, directly or through others, adds `, recursive`.
 
 **`transitive:`** is what the unit and everything it calls do together, one line per table, operation and lock. An effect that comes from a called program ends with `via <callee>`. A partial summary lists only what oxabl could follow, so it is a lower bound. Temp-tables don't appear in `transitive:` lines, and a table oxabl can't resolve shows as `?<name>`.
+
+## Fields, joins and relations
+
+A `direct:` line can be followed by what the statement shows about the fields of its own table.
+
+```text
+direct: read order no-lock per-row @4 index=CustNum (equality; tie=none; whole=false; equality=1; range=false)
+  fields: read CustNum
+  join: CustNum eq customer.CustNum (of)
+```
+
+**`fields:`** lists the fields the statement reads or writes, in the schema's spelling. A read lists the fields of its `WHERE` phrase and its `OF` join. An assignment lists the field it sets, as `written Name`. `UPDATE`, `SET`, `IMPORT`, `INSERT` and a `BUFFER-COPY` into the record write a whole record: `written all`, or `written all except Balance` when an `EXCEPT` list leaves fields out. A create or a delete lists none. A name that is a unique abbreviation of a field is listed by its full name.
+
+**`join:`** lists a comparison of a field of this search with a field of another buffer, as `<field> <op> <buffer>.<field> (<kind>)`. The operator is `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `begins` or `matches`. The kind is `where`, or `of` for an `OF` phrase. A comparison that is only one branch of an `OR` ends in `, or`, as in `(where, or)`, because it doesn't hold for every record the search finds.
+
+After the units, `explain` lists the relations between tables that the joins of this file and the schema show:
+
+```text
+relations:
+  order -> customer 65% inferred (CustNum = CustNum; key CustNum): join, name-match
+  order-line -> order 50% inferred (OrderNum = OrderNum; key OrderNum): name-match
+```
+
+A relation is listed when one of its two tables is a table the file names, so a file that touches no table has none, and without a schema there are none. Select a unit with `:LINE` and the relations are still those of the whole file. Each line gives the tables, the confidence, the state, the pairs of fields, the key of the `to` table and the kinds of evidence. [`oxabl effects --relations`](/toolchain/commands/effects/#relations) says how a relation and its confidence are made, and gives the same relations for every file of a workspace. An [`oxabl-relations.toml`](/toolchain/configure/oxabl-toml/#oxabl-relationstoml) next to `oxabl.toml` confirms or rejects one.
 
 ## Options
 
@@ -156,11 +182,34 @@ oxabl explain src/ship.p:1 --json
         ]
       }
     }
-  ]
+  ],
+  "relations": { "scope": "file", "relations": [], "warnings": [] }
 }
 ```
 
 `effects` is the `direct:` lines, `summary.effects` the `transitive:` lines. In `effects`, `index` and `reason` hold the index and its explanation, or `null` and the `unknown:` reason. In `summary.effects`, `line`, `index` and `reason` are `null`, and `via` names the callee. `version` changes when the shape does, so check it in anything that reads the output.
+
+A direct effect also has `fields` and `joins`:
+
+```json
+"fields": { "read": ["CustNum"], "written": [], "all_read": false, "all_written": false },
+"joins": [
+  {
+    "field": "CustNum",
+    "other_buffer": "customer",
+    "other_table": "customer",
+    "other_field": "CustNum",
+    "op": "eq",
+    "kind": "where",
+    "line": 2,
+    "conjunct": true
+  }
+]
+```
+
+`all_written` is `true` for a whole record, and `except` then names the fields an `EXCEPT` list leaves out. It is absent when there is none. `conjunct` is `true` when the condition holds for every record the search finds. Summary effects have neither key.
+
+The document ends with a `relations` object. `scope` is `"file"`, and `relations` and `warnings` are the same objects as in [`oxabl effects --relations --json`](/toolchain/commands/effects/#relations-json), so one parser reads both.
 
 ## Exit codes
 

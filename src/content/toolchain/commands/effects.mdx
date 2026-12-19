@@ -1,0 +1,269 @@
+---
+title: oxabl effects
+description: Report on the database effects of a whole ABL workspace. Find unused, redundant and whole-index scans of each table's indexes, and the relations between tables.
+sidebar:
+  order: 3.5
+---
+
+`oxabl effects` reads the database effects of every file of a workspace and reports on what they add up to. [`explain`](/toolchain/commands/explain/) describes one program. `effects` answers questions about the schema: which indexes does no search use, which searches read a whole index, and which tables does the code join. It works from source only: no AVM and no database connection.
+
+```sh
+oxabl effects (--index-report | --relations) [OPTIONS] [PATH]
+```
+
+You must pick one report. `--index-report` and `--relations` can't be combined, and without either the command exits `2`.
+
+`PATH` is a directory or one file, and defaults to the current directory. For a directory, `effects` reads the files that [`check`](/toolchain/commands/check/) reads. It reads `oxabl.toml` from the directory of `PATH` or the nearest directory above it, for `include_paths` and the schema.
+
+Both reports need a schema. Without one the command exits `2`:
+
+```text
+error: no schema is loaded: name `.df` files under [workspace.schema] in oxabl.toml or pass --schema
+```
+
+The examples on this page use a workspace with this `src/ship.p`, and a schema of `customer`, `order` and `order-line`. `customer` has the indexes `CustNum` (unique, primary), `CustName` and `CustNameBal` (`CustName`, then `Balance`).
+
+```abl title="src/ship.p"
+FOR EACH customer NO-LOCK:
+    FIND FIRST order WHERE order.CustNum = customer.CustNum NO-LOCK NO-ERROR.
+END.
+FIND FIRST customer WHERE customer.Balance > 100 NO-LOCK NO-ERROR.
+FIND FIRST customer WHERE customer.CustNum = 1 NO-LOCK NO-ERROR.
+FOR EACH order-line WHERE order-line.OrderNum = 7 NO-LOCK:
+END.
+```
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--index-report` | Reports on the indexes of each table. See [Index report](#index-report). |
+| `--relations` | Reports the relations between tables. See [Relations](#relations). |
+| `--table <TABLE>` | Reports on this table only. Write its name as the schema does, in any case. A table the schema doesn't have is an error. |
+| `--json` | Prints one JSON document instead of text. |
+| `-I`, `--include-path <DIR>` | Adds a directory to search for includes, classes and `RUN` targets. Repeat it for more. Added to `include_paths` from `oxabl.toml`. |
+| `--schema <PATH>` | A `.df` schema file or a directory of them. Replaces `[workspace.schema]` for this run. |
+| `-j`, `--jobs <N>` | Reads `N` files at once. The default is the number of cores. |
+
+## Index report
+
+`--index-report` lists, for each table that a statement touches, what the searches of the workspace say about its indexes.
+
+```sh
+oxabl effects --index-report
+```
+
+```text
+customer: 3 index(es), 3 known search(es)
+  unused: CustName (no search chose it, and every search is known)
+  unused: CustNameBal (no search chose it, and every search is known)
+  redundant: CustName (as CustNameBal)
+  whole index: CustNum at /home/you/acme/src/ship.p:1 (main)
+  whole index: CustNum at /home/you/acme/src/ship.p:4 (main)
+order: 2 index(es), 1 known search(es)
+  unused: OrderNum (no search chose it, and every search is known; it is a unique primary index: it enforces the key and is the default order)
+1 table(s) with nothing to report, 0 table(s) no statement touches
+```
+
+Each table has a header with its number of indexes and of known searches. A table with nothing to say is counted in the last line, as is a table that no statement touches. These lines can follow:
+
+| Line | Meaning |
+| --- | --- |
+| `unused` | No search chose the index, and oxabl can read every search of the run. |
+| `use not known` | No known search chose the index, but a search oxabl can't place may have. See [When an index is unused](#when-an-index-is-unused). |
+| `redundant` | The lint rule `DF008` calls the index redundant: its fields are a leading prefix of another index of the table, named in the line. |
+| `whole index` | A search that brackets no index, so it reads the whole index it was given, with its place and unit. `FOR EACH customer` and `customer.Balance > 100` above both read `CustNum` whole. |
+| `unknown search` | A search whose index oxabl can't tell, with the reason, such as `unknown-index` for a `USE-INDEX` that names no index. |
+
+The index of a search is oxabl's estimate of what the compiler picks, as in [`explain`](/toolchain/commands/explain/#read-the-output).
+
+A unique or primary index that no search chose is still listed as `unused`, with a note that it enforces the key. A search doesn't choose an index to enforce a key, so `unused` for such an index isn't advice to drop it. The JSON lists these in `unusedKeys`.
+
+### When an index is unused
+
+An index is `unused` only when every search is known. Some code can search any index and can't be read:
+
+- A dynamic query or buffer, such as `CREATE QUERY` with `QUERY-PREPARE`.
+- A statement the parser skipped.
+- An include that didn't expand.
+- A file that couldn't be parsed or analyzed.
+
+Oxabl lists each such place after the tables and never counts it as a use or as proof of no use. While one exists, an index that no known search chose is `use not known`, not `unused`:
+
+```text
+customer: 3 index(es), 3 known search(es)
+  use not known: CustName (no known search chose it, and an unknown search or a gap can have)
+  use not known: CustNameBal (no known search chose it, and an unknown search or a gap can have)
+  ...
+1 place(s) can search any index, so an index that no known search chose is not known to be unused:
+  /home/you/acme/src/dyn.p: dynamic
+```
+
+An inactive index and a word index are neither: no search can choose them.
+
+### A part of the workspace
+
+When `PATH` is a folder or a file inside the workspace, `effects` reads only those files. The report says so first, and `unused` then means that no search in the files read chose the index, because a search outside them can:
+
+```sh
+oxabl effects --index-report --table customer src
+```
+
+```text
+partial report: 1 file(s) read under the path asked for, not the whole workspace
+customer: 3 index(es), 3 known search(es)
+  unused: CustName (no search in the files read chose it, and every search is known)
+  ...
+```
+
+Run it on the whole workspace before you act on `unused`.
+
+### Index report JSON
+
+```sh
+oxabl effects --index-report --json
+```
+
+```json
+{
+  "version": 1,
+  "partial": false,
+  "filesRead": 1,
+  "cleanTables": 1,
+  "untouchedTables": 0,
+  "totalGaps": 0,
+  "gaps": [],
+  "tables": [
+    {
+      "table": "customer",
+      "indexes": 3,
+      "searches": 3,
+      "unused": ["CustName", "CustNameBal"],
+      "unusedKeys": [],
+      "useUnknown": [],
+      "redundant": [{ "index": "CustName", "redundantTo": "CustNameBal" }],
+      "wholeIndex": [
+        {
+          "index": "CustNum",
+          "path": "/home/you/acme/src/ship.p",
+          "root": "/home/you/acme/src/ship.p",
+          "include": false,
+          "unit": "main",
+          "start": 0,
+          "end": 31,
+          "reason": null
+        }
+      ],
+      "unknown": [],
+      "truncated": false
+    }
+  ]
+}
+```
+
+`start` and `end` are byte offsets in the file at `path`. `root` is the program that was analyzed, and `include` is true when `path` is an include file it expanded. `gaps` lists the places that can search any index, each with its `root`, `unit` and `reason`. `partial` is `true` for [a part of the workspace](#a-part-of-the-workspace). `version` changes when the shape does, so check it in anything that reads the output.
+
+## Relations
+
+OpenEdge has no foreign keys. `--relations` guesses them from the joins in your code and from the schema, and keeps the evidence for each guess.
+
+```sh
+oxabl effects --relations
+```
+
+```text
+order -> customer  65%  inferred  key CustNum  (CustNum = CustNum)
+    join /home/you/acme/src/ship.p:2
+    name-match
+order-line -> order  50%  inferred  key OrderNum  (OrderNum = OrderNum)
+    name-match
+```
+
+Each relation reads `from -> to`, its confidence, its state, the unique key of `to` it points at, and the pairs of fields that make the key (a field of `from` first). The lines below it are the evidence. `--table` keeps the relations that have the table on either side.
+
+A relation always ends at a key: the fields of `to` must cover every field of an active unique index that isn't a word index. A join to something that isn't a key is evidence of nothing.
+
+### Evidence
+
+| Evidence | Where it comes from | Weight |
+| --- | --- | --- |
+| `of` | An `OF` phrase, such as `FOR EACH order OF customer`. | 600 |
+| `join` | An equality in a `WHERE` that holds for every record found, such as `order.CustNum = customer.CustNum`. A branch of an `OR` doesn't count. | 300 |
+| `name-match` | Every field of a unique key of `to` is a field of `from` with the same name and a type that holds the same values. | 500 |
+
+`of` and `join` show their file and line. `name-match` comes from the schema alone, so it has no place.
+
+The confidence combines the weights as independent evidence: `1 - (1 - w1) * (1 - w2) * ...`. A `join` and a `name-match` give 65%, an `of` and a `name-match` give 80%, and a `name-match` alone gives 50%. At most five units of code count, and a unit that joins two tables twice counts once. A confirmed relation is 100% and a rejected one is 0%. These are in `oxabl-relations.toml`; see below.
+
+A field name that starts more than eight keys, such as `Id` or `Code`, gives no `name-match`: it says nothing about which table the field points to.
+
+### Confirm or reject a guess
+
+`oxabl-relations.toml` beside `oxabl.toml` confirms or rejects a relation by table and field names. With a `[[reject]]` for `order -> customer` and a `[[confirm]]` for `order-line -> order`:
+
+```text
+order-line -> order  100%  confirmed  key OrderNum  (OrderNum = OrderNum)
+    name-match
+order -> customer  0%  rejected  key CustNum  (CustNum = CustNum)
+    join /home/you/acme/src/ship.p:2
+    name-match
+```
+
+A rejected relation stays in the report with its evidence. A warning about the file, such as an entry that names an unknown table, is printed on stderr, and the run goes on. The keys of the file are in the [`oxabl.toml` reference](/toolchain/configure/oxabl-toml/#oxabl-relationstoml).
+
+### Relations JSON
+
+```sh
+oxabl effects --relations --json
+```
+
+```json
+{
+  "version": 1,
+  "table": null,
+  "truncated": false,
+  "warnings": [],
+  "relations": [
+    {
+      "from": "order",
+      "to": "customer",
+      "key": "CustNum",
+      "pairs": [{ "from": "CustNum", "to": "CustNum" }],
+      "confidence": 650,
+      "state": "inferred",
+      "evidenceCount": 2,
+      "evidence": [
+        {
+          "kind": "join",
+          "weight": 300,
+          "path": "/home/you/acme/src/ship.p",
+          "root": "/home/you/acme/src/ship.p",
+          "include": false,
+          "start": 54,
+          "end": 86
+        },
+        {
+          "kind": "name-match",
+          "weight": 500,
+          "path": null,
+          "root": null,
+          "include": null,
+          "start": null,
+          "end": null
+        }
+      ]
+    }
+  ]
+}
+```
+
+`confidence` is in per mille: `650` is 65%. `state` is `inferred`, `confirmed` or `rejected`. A relation keeps at most 20 evidences, the strongest first, and `evidenceCount` counts all of them. `table` is the `--table` filter, or `null`. `truncated` is true when oxabl stopped looking for name matches at a size limit. The same relation objects are in the `relations` of [`oxabl explain --json`](/toolchain/commands/explain/#fields-joins-and-relations).
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | A report was printed, whatever it holds. `effects` describes a workspace; it isn't a gate. |
+| `2` | A usage or configuration error: no report chosen, both reports chosen, a path that doesn't exist, no ABL files under `PATH`, no schema, or a `--table` the schema doesn't have. |
+
+A `.df` file that can't be read is a warning on stderr, and the run goes on without it.

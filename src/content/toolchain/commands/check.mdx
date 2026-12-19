@@ -13,7 +13,7 @@ oxabl check [OPTIONS] <PATH>
 
 `PATH` is a directory or one file. For a directory, `check` reads every file with a root extension (`.p`, `.w`, `.cls` and `.v` by default, in any case; see [`root_extensions`](/toolchain/configure/oxabl-toml/#workspacesources)). A file you name is always checked, whatever its extension.
 
-`check` reads `oxabl.toml` from the directory of `PATH` or the nearest directory above it.
+`check` reads `oxabl.toml` from the directory of `PATH` or the nearest directory above it. It also lints the project's `.df` schema files; see [Schema files](#schema-files).
 
 ## Read the output
 
@@ -76,6 +76,27 @@ src/orders/broken.p: file has parse errors; left unchanged (no partial formattin
 | `--watch` | Checks once, then re-checks what changes. See [Watch while you edit](#watch-while-you-edit). Not with `--json`, `--baseline`, `--summary` or `--fix`. |
 | `--json` | Prints one JSON report instead of text. See [JSON output](#json-output). |
 
+## Schema files
+
+`check` lints `.df` schema files as well as ABL. It reads these:
+
+- The files that [`[workspace.schema]`](/toolchain/configure/oxabl-toml/#workspaceschema) names (a directory entry stands for the files in it), when they're under `PATH` and no [`exclude`](/toolchain/configure/oxabl-toml/#workspacesources) pattern covers them.
+- A `.df` file you name on the command line, also when no configuration names it.
+
+A `.df` file that the directory walk meets and nothing names is never read, because it can be an old dump.
+
+A finding has a `DF` code and comes with the file, line and column of the value at fault, like any other:
+
+```text
+schema/shop.df:7:11: error[DF002]: the `INITIAL` value `abc` of the field `VendNum` is not a number
+    7 |   INITIAL "abc"
+  help: OpenEdge refuses to load the file: "Invalid Initial value". Write a number, or `?` for the unknown value.
+```
+
+The rules in group `default` (`DF001`, `DF002`, `DF003`, `DF007` and `DF011`) are always on and report what OpenEdge refuses when it loads the file. The design rules of group `schema` are off until you enable them. The [rules table](/toolchain/configure/oxabl-toml/#schema-rules-df-files) lists each one.
+
+The findings count like all others. A project whose `.df` file has one exits `1`, whatever its severity, and the file counts in `files_checked`. Set a rule to `off` in [`[workspace.lint]`](/toolchain/configure/oxabl-toml/#workspacelint) to keep it out of the gate. `--fix` makes no fix for a `.df` file: the findings are printed and the file isn't changed.
+
 ## Include files
 
 By default, `check` reports findings in the programs it checks, not in the include files they expand. An include file is often a fragment that doesn't parse or resolve on its own, so its own findings would mostly be noise.
@@ -137,6 +158,7 @@ These lines go to stderr, before the findings. Fixes exist for these rules:
 | `unused-variable` (LINT0002) | Removes the `DEFINE VARIABLE` statement. |
 | `undefined-symbol` (LINT0001), for a class name | Adds `USING pkg.Name.` when one class has that name. |
 | `default-lock` (LK001) | Adds `NO-LOCK`, when the help line names a lock. |
+| `abbreviated-schema-name` (ST001) | Writes the full name of the table or field. |
 
 `--fix-only TX006,LINT0002` limits the run to those rules. An unknown rule name is a usage error (exit `2`).
 
