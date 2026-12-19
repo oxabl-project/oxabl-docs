@@ -8,7 +8,7 @@ sidebar:
     label: VS Code
 ---
 
-The oxabl extension for VS Code covers Progress ABL files (`.p`, `.w`, `.cls`, `.i`, `.v`). It runs the oxabl language server for completion, diagnostics, formatting and navigation, builds the project with [`oxabl build`](/toolchain/commands/build/) as you save, and debugs programs on the AVM.
+The oxabl extension for VS Code covers Progress ABL files (`.p`, `.w`, `.cls`, `.i`, `.v`) and `.df` schema files. It runs the oxabl language server for completion, diagnostics, formatting and navigation, builds the project with [`oxabl build`](/toolchain/commands/build/) as you save, and debugs programs on the AVM.
 
 ## Getting started
 
@@ -54,8 +54,8 @@ env = { DLC = "/usr/dlc" }
 | [Write code](/toolchain/vscode/editing/) | Completion, signature help, hover, semantic highlighting, outline, folding, inactive branches. |
 | [Navigate](/toolchain/vscode/navigation/) | Go to definition, references, implementations, call and type hierarchy. |
 | [Diagnostics and formatting](/toolchain/vscode/diagnostics/) | Live diagnostics, include context, quick fixes, source actions, format on save. |
-| [Database and schema](/toolchain/vscode/database/) | Database inlay hints and the ABL Schema view. |
-| [Build](/toolchain/vscode/build/) | Build on open and on save, compile views and check syntax. |
+| [Database and schema](/toolchain/vscode/database/) | Database inlay hints, the ABL Schema view with table usage and index use, schema hover, join completion, and `.df` files with their own diagnostics, outline and completion. |
+| [Build](/toolchain/vscode/build/) | Build on open and on save, compiler messages in the Problems panel, compile views and check syntax. |
 | [Run and debug](/toolchain/vscode/run-and-debug/) | Run a program, open the OpenEdge tools, debug on the AVM and with PASOE. |
 | [Progress documentation](/toolchain/vscode/documentation/) | The Progress documentation in the editor. |
 | [Coding agents](/toolchain/vscode/agents/) | The agent skill, the language model tools and the MCP server. |
@@ -66,7 +66,7 @@ env = { DLC = "/usr/dlc" }
 
 Install the extension and open an ABL file. These features need nothing else:
 
-- **Syntax highlighting.** A TextMate grammar colours ABL code, also in `abl` code blocks in Markdown files.
+- **Syntax highlighting.** A TextMate grammar colours ABL code, also in `abl` code blocks in Markdown files. A second one colours `.df` files.
 - **Editing.** Word selection knows names such as `my-var-name` and `&SCOPED-DEFINE`. Lines indent after `DO:` and similar blocks, and fold on `&ANALYZE-SUSPEND` sections and `// #region` comments.
 - **Snippets.** `find`, `foreach`, `defvar`, `deftt`, `proc`, `function`, `method`, `class` and `trycatch`. Tab moves between the placeholders, which hold sample names, not names from your schema. Keywords follow `keyword_case` in `[workspace.style]` (upper case by default, also for `Preserve`). When the language server runs, it serves the snippets in its own completion list.
 

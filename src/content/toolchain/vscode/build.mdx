@@ -5,9 +5,11 @@ sidebar:
   order: 6
 ---
 
-The extension runs `oxabl build` for each folder that has an `oxabl.toml` with `[build.workers].command` and a place for the r-code: `[build].output`, or `[build].rcode = "beside-source"`. It uses the local and the remote build cache, so a folder someone else built needs few compiles.
+The extension runs [`oxabl build`](/toolchain/commands/build/) for each folder that has an `oxabl.toml` with `[build.workers].command` and a place for the r-code: `[build].output`, or `[build].rcode = "beside-source"`. It uses the local and the remote build cache, so a folder someone else built needs few compiles.
 
 The remote cache doesn't run on Windows. Builds there use the local cache only.
+
+The first build after you update to oxabl 11.0.0 compiles every unit once, because the build store and the cache keys changed. Old cache entries aren't read. Later builds compile only what changed.
 
 ## Build on open and on save
 
@@ -75,10 +77,13 @@ The status bar item on the left shows the state. A spinner turns next to it whil
 
 ### Problems
 
-Compiler messages for each unit show in the Problems view, with the source `oxabl build`.
+Compiler messages for each unit show in the Problems view, with the source `oxabl build`. A warning stays there across builds, because oxabl keeps the messages of each unit (see [Compiler messages](/toolchain/commands/build/#compiler-messages)).
 
-- A build replaces the messages of the units it compiles and clears those of units it took from a cache.
-- A build you cancel keeps the messages of the units it didn't reach.
+- A build sets the messages of the units it compiles. A unit that is up to date, or that a cache gave, keeps the messages of the compile that made its r-code, so a build that compiles nothing shows the same warnings.
+- The warnings are there again after you restart VS Code, because the first build lists them for the units that are up to date.
+- A build that puts every unit in place clears the messages of units that no longer have any. A warning goes away when a compile of its unit no longer gives it.
+- A build you cancel, or one that ends with failed units, keeps the messages of the units it didn't reach.
+- A message in an include file shows in the include file. A message whose file the build names only in canonical form (`$DLC/...` or `$LIB:...`) has no file to show in, so read it in the build log.
 - A build with failed units shows an error notification with **Show Problems**.
 - A configuration error (exit code 2) shows an error message with **Show Build Log**.
 
@@ -115,7 +120,7 @@ Each worker is one OpenEdge batch client with its own database connections. The 
 | --- | --- |
 | **oxabl: Build** | Starts a build now, without the debounce. |
 | **oxabl: Cancel Build** | Stops the running build. |
-| **oxabl: Show Build Log** | Opens the `oxabl build` output channel. |
+| **oxabl: Show Build Log** | Opens the `oxabl build` output channel. It shows the command line of each build and its text: one line for each unit, with its compiler messages below it. |
 
 ## Compile views and check syntax
 

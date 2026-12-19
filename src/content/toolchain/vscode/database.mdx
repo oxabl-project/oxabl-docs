@@ -1,6 +1,6 @@
 ---
-title: Database hints and the schema view
-description: Inlay hints for the index, lock, transaction and buffer scope of each ABL database access, and the ABL Schema view of your .df files.
+title: Database hints, schema view and .df files
+description: Database inlay hints, the ABL Schema view with table usage and index use, schema hover and join completion, and .df files as a language in VS Code.
 sidebar:
   order: 5
 ---
@@ -67,9 +67,11 @@ The Explorer has an **ABL Schema** view of the `.df` files that `[workspace.sche
 
 ### What the tree shows
 
-- Each `.df` file is a database.
+- Each `.df` file is a database. Its name is the file name without the extension.
 - A database has its tables, with their fields and indexes, and its sequences.
 - Problems with a database show at the top of it. They include an `UPDATE`, `DROP` or `RENAME` that oxabl doesn't apply, and a field of an unknown table.
+
+With several `.df` files, the tree shows what each file declares. A delta file shows the tables it changes, with the fields and indexes it declares itself.
 
 With no schema configured, the view says why. A warning above the tree names a schema directory that has no `.df` file.
 
@@ -92,6 +94,109 @@ The filter button, or **oxabl: Filter Schema**, keeps the tables and fields that
 | **Open in .df** (context menu) | Opens the `.df` for a database, table, field, index, sequence or problem |
 | **Copy Name** (context menu) | Copies the name |
 | **Copy table.field** (context menu) | Copies the qualified name of a field |
-| **Show Table Details** (icon on a table) | Opens a page with the table's fields and indexes |
+| **Show Table Details** (icon on a table) | Opens a page with the table's fields, indexes and usage |
+| **Show Readers and Writers** (context menu of a field) | Opens a page with the statements that read and write the field |
 
-The design notes are in [schema-browser.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/schema-browser.md).
+### Table details
+
+**Show Table Details** opens a page with the fields and indexes of the table. Each name links to its line in the `.df`. The page also shows the facts the `.df` sets: the category, buffer pool, encryption and cipher name of the table, its triggers, and the column label, LOB settings and triggers of its fields. A column shows only when a field or index of the table has a value for it.
+
+Under the indexes, the page shows where the workspace uses the table. oxabl reads this from the last analysis of your ABL files, so the page needs the language server and no database. A server older than 11.0.0 gets a page without these sections.
+
+**Programs** lists the statements that touch the table, grouped by operation: reads (by their lock), `create`, `update` and `delete`. Each row is a unit (a main block, procedure, function or method) and the file and line of the statement, and it links to the statement. A mark shows when the statement is in an include file, and the index the search uses.
+
+**Index use** gives each index the number of known searches that chose it, and a mark:
+
+| Mark | Meaning |
+| --- | --- |
+| `unused` | No search chose the index, and every search of the workspace is known. A unique or primary index adds a note: it enforces the key or sets the default order, so don't drop it on this advice. |
+| `use unknown` | No known search chose the index, but a search or a gap that oxabl can't read could have. |
+| `redundant to <index>` | Another index of the table makes it redundant. |
+
+An inactive index and a word index have no mark, because no search can choose them. Below the table, **Searches** lists the known searches and **Searches with no known index** lists the ones whose index oxabl can't tell.
+
+oxabl never reads a gap as a use or as a non-use. A note under **Programs** lists what it couldn't count: a dynamic query, a statement the parser skipped, an include that didn't expand, a file that didn't parse cleanly. A table that shows no use may still be used by code that oxabl can't analyze.
+
+A table with many units shows the first page and says `showing N of M units`. The text version of the index use is [`oxabl effects --index-report`](https://github.com/oxabl-project/oxabl/blob/master/docs/design/schema-usage.md#oxabl-effects---index-report).
+
+### Readers and writers of a field
+
+**Show Readers and Writers** opens a page with two lists, **Readers** and **Writers**. Each row is a unit and the file and line of the statement, linked to it. A row has a mark when it is useful:
+
+| Mark | Meaning |
+| --- | --- |
+| `abbreviated: <written>` | The code writes a leading part of the field name. |
+| `whole record` | The statement covers the field as part of a record, such as `BUFFER-COPY` or `EXPORT`. |
+| `include` | The statement is in an include file. |
+
+The same gaps show as a note, and a long list says `showing N of M rows`.
+
+### Hover and completion
+
+Three more places in the editor use the same analysis. They stay quiet until a workspace pass has kept the usage rows, and they never start a pass or wait for one. A request of the schema view, or the first join completion, asks the server to keep them.
+
+**Hover.** Hover on a table or a field name in ABL code, or in a `.df` file, and the text ends with a usage line:
+
+```text
+Used in 1 unit: 1 read, 1 write (last workspace pass)
+```
+
+A name that no unit uses says `No use found in the last workspace pass`, with `, and some code cannot be analysed` when a gap leaves the answer open. A name isn't proved unused by code that oxabl didn't read. The line counts the exact name: a `.df` file that adds `cust` gets no line from `customer`.
+
+**Join completion.** oxabl guesses the relations between tables from the schema and from how your code joins them. OpenEdge has no foreign keys. A relation needs a unique index of the other table that its fields cover.
+
+- Right after `WHERE`, the list starts with one condition for each relation between the record of the phrase and another record of the statement, for example `order.cust-num = customer.cust-num`. The detail says how sure oxabl is and why: `relation 65%: 1 join, name match`. The most sure come first, at most 10.
+- Right after a record name, the list has an `OF` item for each record that the compiler would join with it, for example `OF customer`, with the detail `join on cust-num`.
+
+Evidence is an `OF` phrase, an equality in a `WHERE` that holds for every record found, and a unique index whose field names and types another table has too. The first completion after you open a project can come without these items, because oxabl never waits for its analysis. They show from the next request. A relation you reject never shows up. To confirm or reject one, write an [`oxabl-relations.toml`](/toolchain/configure/oxabl-toml/#oxabl-relationstoml) beside `oxabl.toml`. A confirmed relation shows as `confirmed relation 100%`.
+
+The design notes are in [schema-browser.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/schema-browser.md), [schema-usage.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/schema-usage.md) and [completion.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/completion.md).
+
+## .df files
+
+A `.df` file you open in VS Code is a schema file, not ABL. The extension gives it the language `df`, with the names `OpenEdge schema` and `df`, for every file that ends in `.df` in any case. The server never reads the text as ABL.
+
+| Feature | What you get |
+| --- | --- |
+| Colours | A grammar colours the directives (`ADD`, `UPDATE`, `RENAME`, `DROP`), the object kinds, the attributes, strings, numbers, comments and the trailer. |
+| Diagnostics | The loader's own messages (`SCHEMA0001` and the others) and the `.df` rules. |
+| Outline | A table with its fields and indexes, and each sequence. A directive such as `DROP TABLE t` is one entry. |
+| Folding | One fold for each directive of more than one line, and one for the footer. |
+| Hover | On the name in a directive header: the facts of the table, field, index or sequence, the validation expression and message of a field, and, for a table or a field, the usage line. |
+| Completion | Directive words, the attributes an object doesn't have yet, and values (see below). |
+| Semantic tokens | Tables, fields, indexes and sequences, with a `declaration` modifier on the name an `ADD` directive declares. |
+
+### Diagnostics
+
+The diagnostics follow the text of the editor, a short moment after each change. A rule in the `default` group, such as `DF001` (a name OpenEdge refuses to load), is on. A rule in the `schema` group, such as `DF008` (a redundant index) or `DF009` (a table with no unique index), is on only when you enable it:
+
+```toml title="oxabl.toml"
+[workspace.lint]
+enable = ["schema"]
+```
+
+The same findings show in `oxabl check schema/shop.df` and in CI.
+
+For a file that `[workspace.schema]` names, oxabl first reads the files before it. A delta file then sees the objects it changes and gets no warning for them. A `.df` file that `oxabl.toml` doesn't name gets only its own diagnostics.
+
+### Completion
+
+| Place | Items |
+| --- | --- |
+| A new line below an `ADD` or `UPDATE` directive | The attributes of its object that it doesn't have yet. |
+| The start of any other line | `ADD TABLE`, `ADD FIELD`, `ADD INDEX`, `ADD SEQUENCE`, and the same with `UPDATE`, `RENAME` and `DROP`. |
+| After a directive word alone on its line | `TABLE`, `FIELD`, `INDEX`, `SEQUENCE`. |
+| After `AS` | The data types, as a dump writes them. |
+| After `AREA` or `LOB-AREA` | The area names the file already uses. |
+| After `ENCRYPTION` or `CYCLE-ON-LIMIT` | `yes` and `no`. |
+
+A comment, a string that starts before the word, a `DROP` or `RENAME` directive and the footer give no item.
+
+### Good to know
+
+- An edit of an open `.df` file changes only that file's features. Your ABL diagnostics, completion and the **ABL Schema** view keep the schema from disk until you save the file.
+- **Format Document** doesn't format a `.df` file. It never treats the text as ABL.
+- The server serves at most 256 `.df` files at a time and keeps the parse of the 8 most recent. A very large dump (10 MB or more) costs hundreds of megabytes while it is open. An outline over 5,000 entries drops the fields and indexes of every table and keeps the tables.
+- A server older than 11.0.0 gets no `.df` documents from the extension, so it never reads them as ABL.
+
+The design notes are in [df-documents.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/df-documents.md) and [schema-rules.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/schema-rules.md).

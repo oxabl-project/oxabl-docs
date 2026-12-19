@@ -24,6 +24,8 @@ Every table is optional except `[workspace]`, which needs a `name`. A key you le
 | [`[run]`](#run) | What differs when `oxabl run` starts a session for you. |
 | [`[dotnet]`](#dotnet) | Where the catalog of .NET types comes from. |
 
+A second file, [`oxabl-relations.toml`](#oxabl-relationstoml), sits beside `oxabl.toml` and confirms or rejects the table relations that [`oxabl effects`](/toolchain/commands/effects/) guesses.
+
 ```toml title="oxabl.toml"
 [workspace]
 name = "acme"
@@ -159,7 +161,7 @@ A library with no declaration keeps class findings quiet, because oxabl can't ru
 
 | Key | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `files` | list of paths | `[]` | `.df` schema dump files, or directories of them. With a schema, oxabl checks table and field names (`LINT0003`) and runs the strict rules that need to know which tables are in the database. `--schema` replaces this list for one run. |
+| `files` | list of paths | `[]` | `.df` schema dump files, or directories of them. With a schema, oxabl checks table and field names (`LINT0003`) and runs the rules that need to know which tables are in the database. `oxabl check` also lints these files themselves, with the [schema rules](#schema-rules-df-files). `--schema` replaces this list for one run. |
 
 A file that can't be read is a warning, and the run goes on without it:
 
@@ -197,14 +199,14 @@ Which rules run, and at what severity.
 
 | Key | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `enable` | list of group names | `[]` | Turns groups on. `"strict"` turns on every `strict.*` group. |
+| `enable` | list of group names | `[]` | Turns groups on. `"strict"` turns on every `strict.*` group. `"style"` and `"schema"` are groups of their own. |
 | `disable` | list of group names | `[]` | Turns groups off. Applied after `enable`. |
 | `<rule> = "<severity>"` | severity | the rule's default | Sets one rule's severity, by name (`unused-variable`) or code (`LINT0002`). A severity turns the rule on, even when its group is off. |
 | `overrides` | list of tables | `[]` | Settings for some files only. See below. |
 
 A severity is `"off"`, `"hint"`, `"info"`, `"warn"` (or `"warning"`) or `"error"`. Every severity except `off` fails `oxabl check`.
 
-The `default` group is always on and can't be turned off as a group; set its rules to `off` one by one. The `strict.*` groups are off until you enable them. Their rules are stricter than the defaults and can flag code that is correct, so turn them on where you want that check.
+The `default` group is always on and can't be turned off as a group; set its rules to `off` one by one. The `strict.*` groups, `style` and `schema` are off until you enable them. The `strict.*` rules are stricter than the defaults and can flag code that is correct, so turn them on where you want that check. `style` holds rules about how names are written, and `schema` holds design rules for `.df` files.
 
 ### Overrides
 
@@ -232,6 +234,8 @@ Settings apply lowest first: the rule's default, then `[workspace.lint]`, then e
 | `LINT0004` | `type-mismatch-assignment` | `default` | warning | An assignment whose value type doesn't fit the target. |
 | `LINT0005` | `block-var-used-outside` | `default` | info | A block-defined variable read outside its block before it's set. |
 | `LINT0006` | `assigned-but-never-read` | `default` | warning | A variable that's written but never read. |
+| `LINT0007` | `extent-out-of-range` | `default` | error | A constant subscript of a database field that is `0`, negative or above its `EXTENT`, or a subscript on a field that has no `EXTENT`. The compiler refuses both. A subscript that isn't a constant isn't judged. |
+| `LINT0008` | `lob-field-misuse` | `default` | error | A `BLOB` or `CLOB` field used where the compiler refuses it: a `CLOB` compared with a character value, joined with `+` or given to `SUBSTRING`, a character value assigned to a `BLOB`, a large object in the `WHERE` of a `FOR EACH` or `FIND`, or one shown with `DISPLAY`, `MESSAGE` or `PUT`. Move the data with `COPY-LOB`. |
 | `CL001` | `run-value` | `strict.calls` | warning | `RUN VALUE(...)`, which calls a procedure chosen at run time. |
 | `CL002` | `dynamic-invoke` | `strict.calls` | warning | `DYNAMIC-FUNCTION`, `DYNAMIC-INVOKE`, `DYNAMIC-NEW`, `DYNAMIC-PROPERTY` and `CALL` objects. |
 | `CL003` | `signature-mismatch` | `strict.calls` | warning | A `RUN` whose arguments differ from the callee's parameters in count, kind, mode or type. |
@@ -247,6 +251,9 @@ Settings apply lowest first: the rule's default, then `[workspace.lint]`, then e
 | `LK002` | `lock-outlives-transaction` | `strict.locks` | warning | A record still `SHARE-LOCK`ed after its transaction, because the buffer's scope is wider. |
 | `LK003` | `lock-upgrade-in-loop` | `strict.locks` | warning | A `NO-LOCK` read upgraded to `EXCLUSIVE-LOCK` on every iteration of a loop. |
 | `DB001` | `find-in-loop` | `strict.access` | warning | A `FIND` or `CAN-FIND` that runs once per row of a `FOR EACH` or query loop. |
+| `DB002` | `whole-index-scan` | `strict.access` | warning | A search whose condition brackets no index, so it reads a whole index. |
+| `DB005` | `find-not-unique` | `strict.access` | warning | A `FIND` with no `FIRST`, `LAST`, `NEXT` or `PREV` whose condition doesn't match every field of a unique index. |
+| `DB006` | `unknown-use-index` | `strict.access` | warning | A `USE-INDEX` that names no index of the table, or an inactive one. |
 | `HD001` | `handle-not-deleted` | `strict.handles` | warning | A dynamic object that some path loses without deleting it. |
 | `HD002` | `delete-not-in-finally` | `strict.handles` | warning | A delete that an error between the create and the delete skips. |
 | `HD003` | `persistent-procedure-leak` | `strict.handles` | warning | A persistent procedure that nothing deletes. |
@@ -257,8 +264,39 @@ Settings apply lowest first: the rule's default, then `[workspace.lint]`, then e
 | `NL003` | `field-after-failed-find` | `strict.nulls` | warning | A buffer field used after a `FIND ... NO-ERROR` that may have failed, with no `AVAILABLE` test. |
 | `NL004` | `nullable-db-field` | `strict.nulls` | warning | A database field that starts at `?` and isn't mandatory, used without a test for `?`. |
 | `NL005` | `missing-return` | `strict.nulls` | warning | A method or function with a return type that can end, or `RETURN`, without a value. |
+| `IG001` | `create-misses-mandatory` | `strict.integrity` | warning | A `CREATE` of a record of a table with a mandatory field that starts at `?`, when no statement before the record is written assigns the field. The write fails with error 110. |
+| `IG002` | `create-misses-unique-key` | `strict.integrity` | warning | A `CREATE` where no statement before the record is written assigns a field of an active unique index, and every field of the index starts at a value other than `?`. A second such record fails with error 132. |
+| `IG003` | `valexp-bypassed` | `strict.integrity` | warning | An assignment, `BUFFER-COPY`, `RAW-TRANSFER` or `IMPORT` that writes a field that has a `VALEXP` in the schema. OpenEdge runs a field's `VALEXP` only for `UPDATE`, `SET` and `PROMPT-FOR`. |
+| `ST001` | `abbreviated-schema-name` | `style` | warning | A table or field name written as a proper prefix of its schema name (`customer.CustNa` for `CustName`). A new field or table with the same prefix makes it ambiguous. `oxabl check --fix` writes the full name. |
 
-The `strict.locks`, `strict.transactions` (except `TX003`, `TX004` and `TX006`) and `strict.access` rules report only on tables in the loaded schema, so they're quiet without one. `NL004` needs a schema too.
+These rules need a schema, so they're quiet without one: `LINT0003`, `LINT0007`, `LINT0008`, the `strict.locks` rules, the `strict.transactions` rules except `TX003`, `TX004` and `TX006`, the `strict.access` rules, `NL003`, `NL004`, the `strict.integrity` rules and `ST001`. They report only on tables of the loaded schema, never on a temp-table. The `strict.transactions`, `strict.locks`, `strict.access` and `strict.integrity` rules also report nothing in a file with a parse error or an include that didn't expand, because the missing text can hold a block, a buffer or a temp-table.
+
+### Schema rules (`.df` files)
+
+These rules read a `.df` schema file, not ABL, and need no loaded schema. They look at each file as it is after its own directives, on top of the files named before it.
+
+A rule in group `default` is always on and reports what OpenEdge refuses when it loads the file, or what makes a program that uses the file fail to compile. A rule in group `schema` is a design rule. It's off until you enable the group (`enable = ["schema"]`) and reports at `warning`. Setting a `schema` rule's severity turns that rule on by itself. A case that no OpenEdge run decided gives no finding.
+
+| Code | Name | Group | Default | Reports |
+| --- | --- | --- | --- | --- |
+| `DF001` | `reserved-schema-name` | `default` | error | A table, field, index or sequence name that OpenEdge refuses: an ABL keyword or an abbreviation of one, more than 32 characters, a first character that isn't a letter or `_`, a character that isn't allowed, or an empty table name. |
+| `DF002` | `initial-type-mismatch` | `default` | error | An `INITIAL` value that OpenEdge refuses for the data type of its field, such as `abc` for an integer. |
+| `DF003` | `format-type-mismatch` | `default` | error | A `FORMAT` value that OpenEdge refuses for the data type of its field, such as `99:99` for an integer. |
+| `DF007` | `invalid-index-definition` | `default` | error | An index that OpenEdge refuses: a field the table doesn't have, a `BLOB` or `CLOB` field, a `WORD` index with two components, an array field in an index that isn't `WORD`, a `UNIQUE` `WORD` index, an `ABBREVIATED` field that isn't last or isn't character, more than 16 components, or no field. |
+| `DF011` | `invalid-valexp` | `default` | error | The `VALEXP` of a field that isn't one valid ABL expression, or that names something that isn't a field of its table, a built-in function, a system handle or a table of the schema. Every program that updates the field then fails to compile. |
+| `DF004` | `sql-width-below-format` | `schema` | warning | A character field whose `MAX-WIDTH` is below the width of its `FORMAT`. A value that fits the format can be too wide for an SQL client. |
+| `DF005` | `mandatory-unknown-initial` | `schema` | warning | A `MANDATORY` field whose `INITIAL` is the unknown value `?`. Each `CREATE` that doesn't assign it fails at run time with error 110. |
+| `DF006` | `missing-trigger-procedure` | `schema` | warning | A table or field trigger whose `.p` procedure is on none of the include paths, as source or as r-code. It needs `include_paths`, and the procedure may still be on the `PROPATH` of the session. |
+| `DF008` | `redundant-index` | `schema` | warning | A non-unique index whose fields are a leading prefix of another index of the same table. Of two identical indexes, the later one. |
+| `DF009` | `table-without-unique-index` | `schema` | warning | A table that the file declares and that has no active unique index. |
+| `DF010` | `duplicate-dump-name` | `schema` | warning | Two tables of one database with the same `DUMP-NAME`. OpenEdge renames the later one when it loads the file. |
+| `DF012` | `name-shadows-abbreviation` | `schema` | warning | A field name that is a proper prefix of another field of the table, or a table name that is a proper prefix of another table, when the file adds or renames one of the two. A program that writes the shorter name for the longer one then means something else, or no longer compiles. |
+
+`oxabl check <dir>` lints the `.df` files that `[workspace.schema].files` names (a directory entry expands to its files) when they're under `<dir>` and no [`exclude`](#workspacesources) pattern covers them. `oxabl check <file>.df` lints that file, also when no configuration names it. A `.df` file that nothing names is never read, because it can be an old dump. `oxabl check --fix` makes no fix for a `.df` file. See [`oxabl check`](/toolchain/commands/check/#schema-files).
+
+A table with no index of its own gets an index named `default` from OpenEdge. A dump leaves that index out, and a `.df` that adds it (`ADD INDEX "default"` with `INDEX-FIELD ""`) is refused, so DF001 and DF007 report it.
+
+The loader's own codes (`SCHEMA0001` for a file that doesn't parse, and the other `SCHEMA` codes) are warnings on stderr. They aren't rules, and `[workspace.lint]` doesn't configure them.
 
 ## `[workspace.style]`
 
@@ -459,3 +497,45 @@ Where oxabl gets the catalog of .NET types, for code that uses classes from asse
 | `catalog` | path | unset | A prebuilt catalog (JSON). When it's set and readable, resolution, completion, hover and the unknown-member check use it. |
 | `assemblies` | path | unset | An OpenEdge `assemblies.xml`. Only `oxabl dotnet-catalog` reads it, to find the assemblies it lists. |
 | `assembly_dirs` | list of paths | `[]` | Directories that hold the `.dll` files that `assemblies` names or, with no `assemblies`, every `.dll` below them. |
+
+## `oxabl-relations.toml`
+
+OpenEdge has no foreign keys, so `oxabl effects --relations` and `oxabl explain` guess the relations between tables from the code and the schema. An `oxabl-relations.toml` in the same directory as `oxabl.toml` overrides a guess. It's a separate file that `oxabl.toml` doesn't mention. `oxabl effects` and `oxabl explain` read it on every run.
+
+```toml title="oxabl-relations.toml"
+[[confirm]]
+from = "order-line"
+to = "order"
+fields = [["OrderNum", "OrderNum"]]
+
+[[reject]]
+from = "order"
+to = "customer"
+fields = [["CustNum", "CustNum"]]
+```
+
+| Key | Type | What it does |
+| --- | --- | --- |
+| `[[confirm]]` | list of tables | A relation that holds. It gets a confidence of 100% and needs no other evidence. A relation the code didn't show is added. |
+| `[[reject]]` | list of tables | A relation that doesn't hold. It stays in the report with its evidence, rejected, at 0%. |
+| `from` | string | The table that holds the foreign key. |
+| `to` | string | The table that holds the key it points to. |
+| `fields` | list of pairs | Each pair is a field of `from` and a field of `to`. Together the `to` fields must cover every field of an active unique index of `to`. |
+
+Names are the schema's, in any case. A relation that is both confirmed and rejected is rejected. An entry that names a table or field the schema doesn't have, or fields that cover no unique key, is a warning and no relation. A file that doesn't parse, or a key that isn't one of the above, is one warning, so a misspelled list never reads as an empty file. Each list keeps at most 10,000 entries.
+
+Without a file, both relations of the example above are `inferred`. With it, they change state:
+
+```sh
+oxabl effects --relations
+```
+
+```text
+order-line -> order  100%  confirmed  key OrderNum  (OrderNum = OrderNum)
+    name-match
+order -> customer  0%  rejected  key CustNum  (CustNum = CustNum)
+    join /home/you/acme/src/ship.p:2
+    name-match
+```
+
+See [`oxabl effects`](/toolchain/commands/effects/#relations) for how a relation and its confidence are made.
