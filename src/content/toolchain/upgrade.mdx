@@ -14,7 +14,7 @@ oxabl 12.0.0 has breaking changes. This page lists what to do and what you can s
 3. **Check your code and review the new findings.** With a [baseline](/toolchain/commands/check/#adopt-on-existing-code-with-a-baseline), run `--update-baseline` after you have read them.
 4. **Run [`oxabl dotnet-catalog`](/toolchain/commands/dotnet-catalog/) again** if you use a .NET catalog.
 
-The first build after the upgrade starts from an empty build store, because its format changed. A unit that the compile cache still holds is fetched and not compiled.
+The first build after the upgrade compiles every program once, because the build store and the compile keys changed. After that, an edit of a method body no longer compiles the programs that use the class; see [When a class changes](/toolchain/commands/build/#when-a-class-changes).
 
 ## Projects with two or more databases
 

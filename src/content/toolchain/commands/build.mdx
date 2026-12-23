@@ -118,6 +118,14 @@ A program that can't compile where it is, for example because another file shado
 
 The summary line can also show `(N unkeyable)`, `N skipped`, `N removed` and `environment from build at <time>`. It ends with `(not committed)` when a build is running and holds the lock: the plan then writes nothing.
 
+### When a class changes
+
+A program compiles against the declarations of the classes it uses, not against their method bodies. So when you edit a method body, a comment or the layout of a class, `build` compiles the class and leaves the programs that use it alone. When you change a declaration, also a private one, it compiles them too. An include file always counts in full.
+
+This holds on OpenEdge 12.8 on Linux x86-64, where it was tested against the compiler. Elsewhere, and for a class that oxabl can't read in full, any edit of a class compiles its users. A plan without `--probe` doesn't know the environment, so it lists the users as well. With `--probe --all`, such a program shows `same class signature: <class>`.
+
+As a check, each build compiles a small sample of the programs it would have left alone and compares their r-code. If one differs, the build prints `error[class-signature-mismatch]` and compiles all of them, and in `ci` mode it fails. Please report it to the oxabl project. To turn the whole rule off, set `class_key = "source"` in [`[build]`](/toolchain/configure/oxabl-toml/#build).
+
 ### Plan options
 
 ```sh
@@ -312,7 +320,7 @@ The directory of a build also holds the log of each worker that printed anything
 
 ### After an upgrade
 
-The first build after an upgrade to oxabl 12.0.0 treats every program as new, because the store format changed and oxabl replaces the old store. It installs what a compile cache holds and compiles the rest. Later builds compile only what changed.
+The first build after an upgrade to oxabl 12.0.0 treats every program as new, because the store format and the compile keys changed. It compiles them all once, because no compile cache holds the new keys yet. Later builds compile only what changed.
 
 ### In CI
 
@@ -509,7 +517,7 @@ None of these work with `--plan` or `--probe`.
 
 ## Caches
 
-A compile is keyed by the program, everything it includes, the PROPATH, the OpenEdge environment, the compile options and the worker program. Two checkouts of a project, or two branches, share a **local cache** because a key depends on content, not on the path. It's capped at 20 GiB by default (`[build.cache].local_max_size`).
+A compile is keyed by the program, everything it includes, the [classes it uses](#when-a-class-changes), the PROPATH, the OpenEdge environment, the compile options and the worker program. Two checkouts of a project, or two branches, share a **local cache** because a key depends on content, not on the path. It's capped at 20 GiB by default (`[build.cache].local_max_size`).
 
 ### Local cache
 

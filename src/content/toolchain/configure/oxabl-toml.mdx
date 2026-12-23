@@ -540,6 +540,7 @@ command = ["_progres", "-b", "-q", "-pf", "build.pf", "-p", "{program}"]
 | `libraries` | table | `{}` | Procedure libraries outside the root and outside `$DLC`: a name, and the library's path as the worker sees it. `include_paths` refers to one as `$LIB:<name>`. |
 | `external_packages` | table of lists | `{ "OpenEdge." = ["$DLC"], "Progress." = ["$DLC"] }` | Class name prefix to the library entries that supply it. |
 | `entry_classes` | list of paths | `[]` | `.cls` files that the runtime loads from its configuration, such as web handlers, so that no code names them. Exact paths from the root, with `/`. A listed class with no package compiles with its own directory first on its `PROPATH`. The build fails on an entry that can't compile this way, or that code refers to in a way that contradicts it. |
+| `class_key` | `"signature"` or `"source"` | `"signature"` | What of a class makes the programs that use it compile again. `"signature"`: its declarations, where that is proven (OpenEdge 12.8 on Linux x86-64), and the whole file elsewhere. `"source"`: the whole file, always. See [When a class changes](/toolchain/commands/build/#when-a-class-changes). |
 | `encrypted_reads` | table of lists | `{}` | For an encrypted file (path from the root), the files it reads. `[]` says it reads none. The build trusts the list, and an overlay can't set it. |
 
 A key whose name contains `password`, `passwd`, `secret`, `token`, `apikey`, `privatekey`, `accesskey` or `credential` is refused at any depth, so `[build.workers.env]` can't hold a secret. The keys below `[workspace.schema]` and `[workspace.lint]` are the exception: they name classes, rules and tables, so [`[workspace.schema.classes]`](#sensitive-fields) takes `secret` and `credential` in a project that builds. The remote cache's own settings aren't in `oxabl.toml`: they live in `.oxabl/cache.toml`.
@@ -605,6 +606,7 @@ The options of the `COMPILE` statement.
 | --- | --- | --- | --- |
 | `reads` | boolean | `true` | Reads the compiler's list of opened files and checks it. With `false`, nothing is written to a cache, in any mode. |
 | `imaging_budget` | integer | `30` | Paces the schema checks: they cost about `1 / (imaging_budget + 1)` of the build. `0` runs one whenever a set waits. |
+| `sample` | number from `0` to `1` | `0.02` | The part of the programs that an unchanged class signature keeps which a build compiles all the same, to compare their r-code. Rounded up to whole programs. `0` turns the check off. In `ci` mode a value below the default is an error. |
 
 `batch_units` and `batch_interval` are still accepted so old files load, but they do nothing.
 
