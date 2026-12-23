@@ -110,6 +110,8 @@ The debugger can't see whether a variable is `CASE-SENSITIVE`. When text differs
 
 The debugger reads these texts itself. It never runs program code to decide a stop. A text it can't read (a function, a method, a property) isn't set, and the breakpoint says why. In a class file, a condition can't read a value.
 
+A breakpoint in an include file can stay gray, not confirmed, until the program first stops. The debugger confirms it only for a line that it knows the AVM stops at, so a gray one can still stop the program.
+
 ### Several sessions
 
 You can debug more than one program at once, for example with a compound launch. Each session has its own debug port, wrapper and Debug Console. Two configurations that name the same `port` or `wrapperPath` can't run together.
