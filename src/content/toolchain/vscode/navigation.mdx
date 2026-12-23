@@ -1,6 +1,6 @@
 ---
 title: "Navigate ABL code in VS Code"
-description: "Go to definition, find all references, reference lenses, call and type hierarchy, and go to implementation for Progress ABL in VS Code."
+description: "Go to definition, find all references, rename, reference lenses, call and type hierarchy, and go to implementation for Progress ABL in VS Code."
 sidebar:
   order: 3
 ---
@@ -91,7 +91,7 @@ ABL has plenty of ways to call code that leave no trace in the source. When one 
 
 Which declarations get that warning:
 
-- **Procedures and functions, when a call can reach the name.** A `RUN` through a handle oxabl doesn't follow, a super procedure, `PUBLISH`, a callback, `RUN VALUE`, `CREATE CALL` or a string that is the name can run one. `DYNAMIC-FUNCTION` with a computed name marks functions only. The same calls make a rename of the routine refuse, and the `rename` [rules](/toolchain/commands/check/) report them.
+- **Procedures and functions, when a call can reach the name.** A `RUN` through a handle oxabl doesn't follow, a super procedure, `PUBLISH`, a callback, `RUN VALUE`, `CREATE CALL` or a string that is the name can run one. `DYNAMIC-FUNCTION` with a computed name marks functions only. The `rename` [rules](/toolchain/commands/check/) report the handles and super procedures, because they also stop a rename of the routine.
 - **Methods that override or implement another.** Calls through a supertype aren't counted.
 - **Programs, classes and members, when something dynamic could reach them.** That covers `RUN VALUE`, `CREATE CALL`, `DYNAMIC-NEW`, `DYNAMIC-INVOKE`, `DYNAMIC-PROPERTY`, a class event `Subscribe` that names its method in a string, and class reflection calls in the workspace.
 - **Every declaration, when a file can't be read in full.** An include that doesn't resolve, a parse error or an `&IF` oxabl can't decide is enough.
@@ -116,6 +116,39 @@ A `+` after a number, with `incomplete` and a reason, means a dynamic query or a
 The database effect lenses are separate. They follow the rules in `oxabl.toml`, not `oxabl.referenceLenses.enable`. VS Code's `editor.codeLens` setting turns off both kinds.
 
 The design notes are in [reference-lenses.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/reference-lenses.md).
+
+## Rename
+
+`F2` renames the name under the cursor in every file of the workspace.
+
+| Name | What changes with it |
+| --- | --- |
+| A variable, parameter, buffer, temp-table or temp-table field | Each use, also in the includes |
+| An internal procedure or a function | Each program that runs it |
+| A method, property, event or variable of a class | The members it overrides or implements, those that override or implement it, and each use |
+| A class or an interface | Each type name, `USING` and `NEW`, and the name of its file |
+| A program, from a `RUN` that names it | Each `RUN` and include reference that writes its path, and the name of its file |
+| A database table or field | The `.df` files and the code. See [rename a table or a field](/toolchain/vscode/database/#rename-a-table-or-a-field) |
+
+Renaming classes, programs, events and class variables is new in oxabl 12.0.0.
+
+### Code that finds a name at run time
+
+A `RUN VALUE(...)`, a `DYNAMIC-INVOKE` or a string such as `"show-item"` can name what you rename, and oxabl can't know. These don't stop the rename and aren't changed. A warning gives how many there are and the first ten places, so you can check them.
+
+### When a rename is refused
+
+oxabl changes nothing when it can see that the result might not compile or might mean something else, and the message lists each reason. Common ones:
+
+- The new name is a keyword, or is already used where the name is visible.
+- The name is in an `&IF` branch that isn't compiled now, in a preprocessor definition, or in a `LIKE`.
+- A `RUN` through a handle oxabl can't follow, or a super procedure, can reach the routine.
+- `oxabl.toml` names the class or its file.
+- A file of the workspace has a parse error that could hide a use.
+
+A file that no tool can read, such as encrypted source, is skipped and named.
+
+The design notes are in [rename.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/rename.md).
 
 ## Call hierarchy
 
