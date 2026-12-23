@@ -61,7 +61,7 @@ The design notes are in [completion.md](https://github.com/oxabl-project/oxabl/b
 Pick a procedure, function, method, program or a constructor after `NEW`, and oxabl writes the whole call. Each parameter gets a placeholder named after it, with its mode when that isn't `INPUT`:
 
 ```abl
-RUN DoWork (piCount, OUTPUT pcName).
+RUN DoWork (piCount, OUTPUT pcLabel).
 ```
 
 Tab jumps to the next placeholder, and signature help opens as you go.
@@ -97,7 +97,7 @@ The same calls can show each parameter's name as an inlay hint in front of its a
 
 Hints are off by default. Turn them on with `oxabl.inlayHints.parameters`.
 
-To keep the noise down, a call only gets hints when oxabl knows exactly one declaration for it. An argument also gets no hint when its name already says what the parameter is: the same name, `cName` for `pcName`, or any name that is the end of the other.
+To keep the noise down, a call only gets hints when oxabl knows exactly one declaration for it. An argument also gets no hint when its name already says what the parameter is: the same name, `cLabel` for `pcLabel`, or any name that is the end of the other.
 
 One known rough edge: after you edit a function in one file, hints in another open file can show the old parameter names until that file changes too.
 
