@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-`oxabl format` fixes the layout of ABL source: indentation, runs of blank lines, and, when a style asks for it, keyword case and spelling. It changes layout only. It never renames an identifier, reorders statements or rewrites a comment, and it refuses to write a file if the result would differ from the original in anything but layout.
+`oxabl format` fixes the layout of ABL source: indentation, runs of blank lines, white space before punctuation, and, when a style asks for it, keyword case and spelling. It changes layout only. It never renames an identifier, reorders statements or rewrites a comment, and it refuses to write a file if the result would differ from the original in anything but layout.
 
 ```sh
 oxabl format [OPTIONS] <PATH>
@@ -14,6 +14,12 @@ oxabl format [OPTIONS] <PATH>
 `PATH` is a directory or one file. For a directory, `format` reads every file with a root extension (`.p`, `.w`, `.cls` and `.v` by default, in any case; see [`root_extensions`](/toolchain/configure/oxabl-toml/#workspacesources)). A file you name is always formatted, whatever its extension, so `oxabl format order-vars.i` works on an include file. Files that [`[workspace.sources].exclude`](/toolchain/configure/oxabl-toml/#workspacesources) matches are skipped when `format` walks a directory.
 
 `format` reads `oxabl.toml` from the directory of `PATH` or the nearest directory above it, for the style and for the source encoding. It writes a file back in the encoding it read it in.
+
+## White space before punctuation
+
+`format` removes the white space before a period that ends a statement, before a comma, and before the colon of a block header or a label: `NO-UNDO .` becomes `NO-UNDO.`. It does this in every style, so a tree that was formatted by an older oxabl can show drift in [`check`](/toolchain/commands/check/). Format Selection in the editor does the same inside its lines.
+
+The space stays where removing it would change the text, or might: for example, before a period that follows `{&name}`, `{1}` or another period, in the text of `&SCOPED-DEFINE` or `&MESSAGE`, and before a comma in an operating system command. The colon of `EDITING :` and `TRIGGERS :` keeps its space too.
 
 ## Three ways to run it
 
@@ -87,7 +93,15 @@ This never changes the exit code, in any mode: one file `format` can't handle do
 
 Without `--style`, `format` uses [`[workspace.style]`](/toolchain/configure/oxabl-toml/#workspacestyle) from `oxabl.toml`, and where that is missing, a default that only fixes indentation (4 spaces) and cuts runs of blank lines to one.
 
-`--style` takes a preset or a file. A style file holds the same keys as `[workspace.style]`, at the top level:
+`[workspace.style]` can start from a preset with the `preset` key, and override single keys of it:
+
+```toml title="oxabl.toml"
+[workspace.style]
+preset = "oestandards"
+indent_size = 2
+```
+
+`--style` takes a preset or a file. A style file holds the same keys as `[workspace.style]`, at the top level, but no `preset`:
 
 ```toml title="mystyle.toml"
 keyword_case = "Uppercase"
@@ -112,6 +126,20 @@ error: --style `nosuch` is not a known preset (oestandards, consultingwerk) and 
 ```
 
 Long lines are left as they are. `max_line_length` and `wrap_long_lines` are read but not applied: a 200-column line stays 200 columns.
+
+## `.df` files
+
+Name a `.df` file to format it. A directory walk doesn't take `.df` files, so `oxabl format --check .` doesn't change when a folder holds one.
+
+```sh
+oxabl format db/schema.df
+oxabl format db/schema.df --check
+oxabl format db/schema.df --stdout
+```
+
+Each directive is written in the layout of a dump: the header on one line, one attribute on each line with two spaces, the attributes in the order of the dump, and one blank line between directives. Keywords are written in upper case. A value is copied as written, so no value and no quoting changes, and the count in the trailer is made again. A directive that holds a comment or an attribute that oxabl doesn't know stays as it is.
+
+oxabl reads the file before and after with its schema loader, and leaves the file as it is when the schema or its diagnostics would differ. A file with a parse error, or with mixed line endings, is also left alone. The exit code stays `0`. See [`oxabl db`](/toolchain/commands/db/) to compare two `.df` files.
 
 ## When `oxabl.toml` can't be used
 

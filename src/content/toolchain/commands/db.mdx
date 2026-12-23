@@ -1,0 +1,154 @@
+---
+title: oxabl db
+description: Compare two .df schemas, write the delta .df between them, check ABL code against a schema change and find sensitive fields, with no database and no OpenEdge.
+sidebar:
+  order: 6.5
+---
+
+**oxabl 12.0.0 and later.** Earlier versions don't have `oxabl db`.
+
+`oxabl db` is the command for the database that your `.df` files describe. It works from the files only: no database connection and no OpenEdge. `oxabl database` is the same command. It isn't [`oxabl schema`](/toolchain/commands/schema/), which prints the JSON Schema of `oxabl.toml`.
+
+```sh
+oxabl db diff <A> <B>
+oxabl db check --against <BASE>
+oxabl db classify
+```
+
+## diff
+
+`db diff` shows what changed between two schemas, object by object. Each side is a `.df` file or a folder of `.df` files. A folder loads its files in the order of their names, and later files add to earlier ones, as the loader merges them.
+
+```sh
+oxabl db diff db/old.df db/new.df
+```
+
+```text
++ table invoice
+- field customer.fax
+~ field customer.name: FORMAT "x(8)" -> "x(10)"
+~ table customer: AREA "Data" -> "Archive" (physical)
+> field customer.phone -> customer.tel
+```
+
+- `+` is added, `-` removed, `~` changed and `>` renamed. A field or index is written as `table.name`.
+- A physical attribute (an area, a buffer pool, LOB storage, encryption) ends with `(physical)`. A dump of a database may differ from the `.df` files of a project in these only.
+- An added or removed table is one line. Its fields and indexes aren't listed.
+- Objects are matched by name, ignoring case. A name that differs only in case is a change of the attribute `NAME`.
+
+A `.df` file is read as UTF-8, or in the code page that its trailer names (`cpstream=NAME`), as a dump of a database writes it. The built-in OpenEdge tables aren't part of either side. A few things that OpenEdge stores aren't compared, such as the `LABEL-SA` and `VALMSG-SA` of a table and `ADD CONSTRAINT`; [schema-print.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/schema-print.md) lists them.
+
+A side that doesn't load whole makes no diff, because it could hide a difference. The reason goes to stderr, and the exit code is `2`.
+
+### Renames
+
+A table, field, index or sequence with another name is a removal and an addition, unless you say it was renamed. `--renames` takes a rename file in the form that `prodict/dump_inc.p` reads:
+
+```text title="renames.txt"
+T,old_table,new_table
+F,table,old_field,new_field
+I,table,old_index,new_index
+S,old_sequence,new_sequence
+```
+
+```sh
+oxabl db diff db/old db/new --renames renames.txt
+```
+
+In an `F` or `I` line, the table has its name from the first schema, or its new name when a `T` line renames it. A line that names an object that isn't there, or one that another line names too, isn't applied: the diff reports it on stderr. oxabl never guesses a rename.
+
+### The delta `.df`
+
+`--format df` prints the delta `.df` that turns the first schema into the second, with `ADD`, `UPDATE`, `RENAME` and `DROP` directives.
+
+```sh
+oxabl db diff db/old.df db/new.df --format df > delta.df
+oxabl db diff db/old.df db/new.df --format df --reverse > undo.df
+oxabl db diff db/old db/new --renames renames.txt --format df --codepage utf-8
+```
+
+:::caution
+A rename needs a line in `--renames`. Without one, the delta drops the object and adds a new one, and the data of the old object is lost. Load a delta into a scratch database before you trust it: [`oxabl build --check-delta`](/toolchain/commands/build/#check-a-delta) does that.
+:::
+
+- A field whose data type or extent changes is dropped and added again, which loses its data. Each one is a `warning: data loss` line on stderr.
+- A change that no directive can make, such as two tables that swap names or a flag that can't be cleared, is an error that names it, with exit `2` and no delta.
+- The delta writes the changes of logical attributes. `--physical` adds physical ones. OpenEdge keeps the area of an object that an `UPDATE` names, so such a delta moves no data, and a cleared area is never written.
+- `--reverse` swaps the two sides and reverses each rename line, so it writes the delta that undoes the change.
+- With `--codepage NAME`, the delta is written in that code page and ends with the trailer of a dump. The default is UTF-8 with no trailer.
+- oxabl applies the delta to the first schema and compares the result with the second. It refuses a delta that doesn't give the second.
+
+OpenEdge hasn't confirmed every order and form that the delta can write. The open ones are listed in [schema-diff.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/schema-diff.md).
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--format <FORMAT>` | `text` (the default), `json` or `df`. |
+| `--renames <FILE>` | The rename file. |
+| `--physical` | With `--format df`, also writes physical attributes. |
+| `--reverse` | Compares `B` with `A`, and reverses the rename lines. |
+| `--codepage <NAME>` | With `--format df`, the code page of the delta. |
+
+`--format json` prints one object with `version` (`1`), the files of each side in `a` and `b`, `tables`, `sequences`, `hintProblems`, `dataLoss` and `notWritable`. Each table and sequence has a `name`, a `change` (`added`, `removed`, `renamed`, `changed` or `same`), the old name in `from` for a rename, and its `attributes`, each with a `keyword`, a `class` (`logical` or `physical`), `old` and `new`.
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | The schemas are the same. |
+| `1` | They differ. |
+| `2` | A usage error, a path that can't be read, a folder with no `.df` file, a side that didn't load whole, or a change that no directive can make. |
+
+## check
+
+`db check` says what the code of the workspace has to say about a schema change, before you load it.
+
+```sh
+oxabl db check --against HEAD~1
+oxabl db check --against db/old.df --renames renames.txt
+oxabl db check . --against v1.4 --json
+```
+
+`--against` is the schema before the change: a `.df` file, a folder of `.df` files, or a git revision, which stands for the schema files that `oxabl.toml` named at that revision. The schema after the change is the `.df` files of [`[workspace.schema]`](/toolchain/configure/oxabl-toml/#workspaceschema) on disk. The code is read as it is on disk.
+
+It reports, in this order:
+
+1. The findings of the [schema rules](/toolchain/configure/oxabl-toml/#schema-rules-df-files) on the changed objects.
+2. For each dropped or renamed table, field, index and sequence, the places in the code that use it.
+3. The uses that an added table or field name makes `ambiguous` (the compiler refuses them), `rebinds` (they now mean the new name) or `unsure`.
+4. The diagnostics that the code gets under the new schema and didn't have.
+
+A fifth list, `notKnown`, names each program that reads a field whose data type changes, because oxabl doesn't judge every expression.
+
+An object with no use found is `not used` only when oxabl could read everything. With a gap, such as a dynamic query, a statement the parser skipped or an include that didn't expand, it is `not known`.
+
+| Option | What it does |
+| --- | --- |
+| `--against <BASE>` | The schema before the change. Required. |
+| `--renames <FILE>` | A rename file, as for `db diff`. Without it, a renamed table is a dropped table and an added one. |
+| `--json` | Prints one document with the lists `findings`, `uses`, `conflicts`, `notKnown` and `diagnostics`. |
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Nothing to report. |
+| `1` | A finding, a use of a dropped or renamed object, an `ambiguous` or `rebinds` name, a new diagnostic, or a file that couldn't be compared. An `unsure` name, a program in `notKnown` and a gap are printed and don't fail. |
+| `2` | A usage or configuration error, a base that can't be read or didn't load whole, a root that isn't in a git work tree, or a revision that git doesn't know. |
+
+To compare the `.df` files with the databases themselves, use [`oxabl build --schema-drift`](/toolchain/commands/build/#check-the-databases-for-drift).
+
+## classify
+
+`db classify` suggests the fields that hold sensitive data, from their names and descriptions.
+
+```sh
+oxabl db classify
+```
+
+It prints a [`[workspace.schema.classes]`](/toolchain/configure/oxabl-toml/#sensitive-fields) table of the fields that look like `pii`, `secret`, `financial` or `credential` data, and writes nothing. Fields that `oxabl.toml` already classifies are left out. Check each entry, then add it to `oxabl.toml`. The [security rules](/toolchain/configure/oxabl-toml/#security-rules) then report where those fields leave the program.
+
+It exits `0`, or `2` for a configuration error or no schema.
+
+## Format a `.df` file
+
+[`oxabl format`](/toolchain/commands/format/#df-files) also formats a `.df` file that you name.
