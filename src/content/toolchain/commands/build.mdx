@@ -17,7 +17,7 @@ oxabl build --schema-drift
 oxabl build --check-delta <DELTA.df>
 ```
 
-`build` takes no path, except the file for `--view` and `--check-syntax`. It works on a workspace, found from the nearest `oxabl.toml` at or above the current directory, or named with `--root`. This page covers the flags and the common flows, and links to the [`[build]` settings](/toolchain/configure/oxabl-toml/#build). The design notes are in [build-tool.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/build-tool.md).
+`build` takes no path, except the file for `--view` and `--check-syntax`, and the path whose configuration `--print-config` shows. It works on a workspace, found from the nearest `oxabl.toml` at or above the current directory, or named with `--root`. This page covers the flags and the common flows, and links to the [`[build]` settings](/toolchain/configure/oxabl-toml/#build). The design notes are in [build-tool.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/build-tool.md).
 
 ## What it needs
 
@@ -200,6 +200,12 @@ verification.mode = "developer"                                  # default
 ```
 
 The real output lists every setting; this one is cut. `--json` prints the same as a document, each setting with its `value` and `source`. `--print-config` can't be combined with the flags that run a plan or a build.
+
+With a path, it prints the configuration that [`check`](/toolchain/commands/check/) and [`format`](/toolchain/commands/format/) use for that path, which reads no overlay. Use it to see which `oxabl.toml` applies to a file:
+
+```sh
+oxabl build --print-config src/orders/ship-order.p
+```
 
 Run it first in a new project and after any change to the config. It's the quickest way to see that a flag, the environment or an overlay did what you meant.
 

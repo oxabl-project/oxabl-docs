@@ -44,15 +44,20 @@ oxabl also reads more of your code, so a rule you already use can find more:
 - an include reference inside a quoted string
 - a class that `INHERITS` and similar headers name, when no file declares it
 - every statement that names a table or a field, which `db check` and rename now see
+- `OPEN QUERY`, with the variables and fields in its `WHERE`
+- `GET-KEY-VALUE`, `PUT-KEY-VALUE`, `STATUS`, `SEEK`, `PAGE` and `READKEY`
+- the words of statements such as `UNIX`, `DOS` and `CONNECT`, which are text and no longer count as a use of a variable with the same name
 
 ## Code that is now refused or read differently
 
 - A colon that white space ends before a name, as in `DO:MESSAGE`, is a parse error. The compiler refuses it too.
 - A period that white space follows ends the statement, also before a name.
+- `oxabl explain` reads a file in the configured encoding, as `check` does.
 - In a schema file that names no primary index, the first index of a table is the primary one, as OpenEdge makes it.
 
 ## In CI
 
+- `oxabl check` and `oxabl format --check` with no path now work on the whole project, also from a subdirectory. `oxabl format` and `oxabl check --fix` with no path write nothing and exit `2`: name the path, for example `oxabl format .`.
 - `--update-baseline` writes a baseline of version `3`, which an older oxabl refuses. A version `2` file is still read. Upgrade CI before you commit a new baseline.
 - The [JSON report](/toolchain/commands/check/#json-output) of `oxabl check` has `version` `7`.
 - `oxabl check` can write [SARIF or GitHub annotations](/toolchain/commands/check/#sarif-and-github-annotations).

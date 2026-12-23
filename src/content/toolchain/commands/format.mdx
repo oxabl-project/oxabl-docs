@@ -8,12 +8,14 @@ sidebar:
 `oxabl format` fixes the layout of ABL source: indentation, runs of blank lines, white space before punctuation, and, when a style asks for it, keyword case and spelling. It changes layout only. It never renames an identifier, reorders statements or rewrites a comment, and it refuses to write a file if the result would differ from the original in anything but layout.
 
 ```sh
-oxabl format [OPTIONS] <PATH>
+oxabl format [OPTIONS] [PATH]
 ```
 
 `PATH` is a directory or one file. For a directory, `format` reads every file with a root extension (`.p`, `.w`, `.cls` and `.v` by default, in any case; see [`root_extensions`](/toolchain/configure/oxabl-toml/#workspacesources)). A file you name is always formatted, whatever its extension, so `oxabl format order-vars.i` works on an include file. Files that [`[workspace.sources].exclude`](/toolchain/configure/oxabl-toml/#workspacesources) matches are skipped when `format` walks a directory.
 
-`format` reads `oxabl.toml` from the directory of `PATH` or the nearest directory above it, for the style and for the source encoding. It writes a file back in the encoding it read it in.
+`format` needs a path, because it writes files: `oxabl format` alone writes nothing and exits `2`. Write `oxabl format .` for the current directory. Only `--check` works without one. It then checks the whole project you're in, the directory of the nearest `oxabl.toml` at or above the current one.
+
+`format` reads the nearest `oxabl.toml` at or above `PATH`, for the style and for the source encoding. It writes a file back in the encoding it read it in.
 
 ## White space before punctuation
 

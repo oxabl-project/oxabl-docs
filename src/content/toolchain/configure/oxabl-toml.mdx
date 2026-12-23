@@ -104,7 +104,7 @@ Where oxabl finds your code, and how it reads it.
 Without an `encoding` that fits, a single-byte file can't be read:
 
 ```text
-error: cannot read src/app/latin.p: not valid UTF-8 (invalid byte at offset 55); set `[workspace.sources] encoding` for a single-byte source
+error: cannot read src/app/latin.p: not valid UTF-8 (invalid byte at offset 55); set `[workspace.sources] encoding` for a single-byte source; no oxabl.toml was found at or above `/home/you/acme`, so UTF-8 was used
 ```
 
 ### Source encodings

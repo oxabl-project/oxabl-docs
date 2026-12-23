@@ -8,12 +8,14 @@ sidebar:
 `oxabl check` lints ABL source and reports the files `oxabl format` would change. It exits `1` when either has something to say, so the same command works before a commit and in CI.
 
 ```sh
-oxabl check [OPTIONS] <PATH>
+oxabl check [OPTIONS] [PATH]
 ```
 
 `PATH` is a directory or one file. For a directory, `check` reads every file with a root extension (`.p`, `.w`, `.cls` and `.v` by default, in any case; see [`root_extensions`](/toolchain/configure/oxabl-toml/#workspacesources)). A file you name is always checked, whatever its extension.
 
-`check` reads `oxabl.toml` from the directory of `PATH` or the nearest directory above it. It also lints the project's `.df` schema files; see [Schema files](#schema-files).
+With no `PATH`, `check` works on the whole project you're in: the directory of the nearest `oxabl.toml` at or above the current one. So it gives the same answer from any subdirectory. With no `oxabl.toml` it stops and exits `2`. `--fix` writes files, so it always needs a path; write `oxabl check --fix .` for the current directory.
+
+With a `PATH`, `check` reads the nearest `oxabl.toml` at or above it. It also lints the project's `.df` schema files; see [Schema files](#schema-files).
 
 ## Read the output
 
