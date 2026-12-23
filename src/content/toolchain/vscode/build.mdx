@@ -9,7 +9,7 @@ The extension runs [`oxabl build`](/toolchain/commands/build/) for each folder t
 
 The remote cache doesn't run on Windows. Builds there use the local cache only.
 
-The first build after you update to oxabl 11.0.0 compiles every unit once, because the build store and the cache keys changed. Old cache entries aren't read. Later builds compile only what changed.
+The first build after you update to oxabl 12.0.0 starts from an empty build store, because its format changed. A unit that the compile cache still holds is fetched and not compiled. Later builds compile only what changed.
 
 ## Build on open and on save
 

@@ -1,0 +1,88 @@
+---
+title: Transaction view
+description: See where each transaction and buffer scope of an ABL file starts and ends in VS Code, why a block is a transaction, and get a mark when an edit begins one.
+sidebar:
+  order: 5
+---
+
+The transaction view shows the transaction blocks and buffer scopes of a file, how they nest, and why a block is a transaction. It adds no text to a line and moves no code. It's new in oxabl 12.0.0.
+
+The view needs `diagnostics` on in `[workspace.features]` and the schema under `[workspace.schema]`. It needs no lint rule.
+
+## Where it shows
+
+| Place | What you see |
+| --- | --- |
+| Status bar | The outermost transaction around the cursor, for example `In a transaction: FOR EACH customer (implicit, line 40)`. Else `Transaction unknown` or `No transaction`. Click it to go to the header. |
+| **ABL Transactions** view | In the Explorer. The blocks of the active file, as they nest. |
+| Gutter | One bar for each level of nesting, over the lines of the block. Off by default. |
+| Hover | On the header of a block, and on the update that made it a transaction: the kind, the reason and the locked tables. Shows with the gutter marks. |
+
+The status bar and the view always show the transactions. A transaction that a caller of the file opened is not in them.
+
+## Gutter marks
+
+`oxabl.transactionView.marks` turns on the bars and the hover.
+
+| Value | Marks |
+| --- | --- |
+| `off` | None. The default. |
+| `transactions` | Transaction blocks. |
+| `all` | Transaction blocks and buffer scopes. |
+
+```json title="settings.json"
+{
+  "oxabl.transactionView.marks": "all"
+}
+```
+
+The color of a bar gives the kind of block: transaction, unknown, database buffer scope or temp-table buffer scope. A transaction or unknown block also has a mark in the overview ruler.
+
+## The kinds of block
+
+| Kind | The block |
+| --- | --- |
+| Explicit | Has the `TRANSACTION` keyword. |
+| Implicit | A `FOR`, `REPEAT`, `DO ON ERROR` or internal procedure that [`implicit-transaction`](/toolchain/commands/check/) (TX001) reports. |
+| Procedure-wide | The main block that `procedure-wide-transaction` (TX002) reports. |
+| Subtransaction | A transaction block inside a transaction block of the same routine. |
+| Unknown | May be a transaction block, or oxabl can't tell its kind. |
+| Buffer scope | The scope of a buffer of a database table. |
+| Temp-table buffer scope | The scope of a buffer of a temp-table. |
+
+The view says what the lint rules say. Where a rule would not judge the code, the block is `unknown`: for example, a file with a parse problem or a missing include, an update of a table that the schema doesn't have, or a block with a statement oxabl can't read. An include file read alone has no main block of its own, so the view says that not all transactions are shown. Choose an [include context](/toolchain/vscode/diagnostics/#include-context) to see the blocks as the including program has them.
+
+## Go to where a transaction begins
+
+| Command | Goes to |
+| --- | --- |
+| **oxabl: Go to Start of Transaction** | The header of the outermost transaction block around the cursor. |
+| **oxabl: Go to Statement That Began the Transaction** | The first update of that block, or the read with `EXCLUSIVE-LOCK` that made it a transaction. It opens the include when the statement is in one. For an explicit transaction it's the header. |
+
+When there is no safe answer, the cursor stays and a message says why. That happens with no transaction around the cursor, with an unknown outer block, and right after an edit that oxabl has not analyzed yet. Save an include that has unsaved changes before you go to a statement in it.
+
+## When an edit begins a transaction
+
+When an edit turns a block that started no transaction into one that does, the header of the block and the statement that made it one get a background. So an added `ASSIGN` of a database field inside a `FOR EACH` shows at once what it changed.
+
+The mark goes away when the cursor leaves the block, when you save, or when the block no longer starts a transaction. A block that you typed or pasted gets no mark, and neither does the first look at a file.
+
+These marks need `oxabl.transactionView.marks` set to `transactions` or `all`. Set `oxabl.transactionView.markNewTransactions` to `false` to keep the bars without them.
+
+## Sticky scroll
+
+The header of the block at the top of the window stays in view, so deep in a block you see where it starts. For this, the extension sets `editor.stickyScroll.defaultModel` to `foldingProviderModel` for ABL files. To build sticky scroll from the outline again, set it in your settings:
+
+```json title="settings.json"
+{
+  "[abl]": {
+    "editor.stickyScroll.defaultModel": "outlineModel"
+  }
+}
+```
+
+## Transaction inlay hints
+
+The [transaction inlay hints](/toolchain/vscode/database/#database-inlay-hints) write `transaction starts` and `transaction ends` in the code. They are off by default, because they push code to the right. Set `oxabl.inlayHints.transactions` to `true` to get them back.
+
+The design notes are in [transaction-view.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/transaction-view.md).

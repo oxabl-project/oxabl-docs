@@ -25,7 +25,7 @@ oxabl suggests what is valid at the cursor, not every word it has seen. Start a 
 | `obj:`, `THIS-OBJECT:`, `SUPER:`, `NEW Cls():`, `CAST(x, Cls):`, `obj:Child:` | Members the receiver can reach |
 | A class name and `:` | Only its `STATIC` members |
 | `SESSION:`, `BUFFER Customer:`, a variable `AS HANDLE` | Attributes and methods of the handle type, with data types and a `read-only` mark |
-| `AS`, `NEW`, `INHERITS`, `IMPLEMENTS`, `CAST(x,`, `CATCH e AS`, `USING` | Data types, plus classes, interfaces and enums from the include path and the documented built-in classes |
+| `AS`, `NEW`, `INHERITS`, `IMPLEMENTS`, `CAST(x,`, `CATCH e AS`, `USING` | Data types, plus classes, interfaces and enums from the include path and the built-in classes |
 | `FIND FIRST`, `FOR EACH` | Buffers, temp-tables and schema tables |
 | `Customer.` | The fields of `Customer` |
 | `RUN` | Internal procedures and programs on the include path |
@@ -37,7 +37,7 @@ Names in scope come along too: variables, parameters, buffers and functions defi
 A few of these rows are smarter than they look:
 
 - **Member visibility.** Public members always show. Private and protected members show only when you're inside the class that owns them.
-- **Built-in classes.** A variable typed as a built-in class, like `AS Progress.Lang.AppError` or the `e` in `CATCH e AS Progress.Lang.Error`, gives you that class's members.
+- **Built-in classes.** A variable typed as a built-in class, like `AS Progress.Lang.AppError` or the `e` in `CATCH e AS Progress.Lang.Error`, gives you that class's members. `NEW` offers only the classes you can create, and protected members of a built-in class show only inside a subclass.
 - **Handle types.** oxabl works out what a handle points to from the statements that assign it, such as `CREATE QUERY h` or `h = BUFFER b:HANDLE`. When it can't tell, you get the attributes and methods of every handle type.
 - **Missing imports.** Pick a type from a package the file doesn't import and oxabl writes its simple name and adds the `USING` line for you.
 - **Snippet tables.** The `find` and `foreach` snippets offer your tables as a dropdown when the schema has 30 or fewer.
@@ -82,14 +82,14 @@ To change this, set `oxabl.completion.callArguments` to `parentheses` or `none`.
 Inside the parentheses of a call, VS Code shows the parameters of the routine you're calling and marks the argument at the cursor. It works for:
 
 - user functions
-- methods of workspace classes, resolved through the receiver's type
+- methods of workspace classes and built-in classes, resolved through the receiver's type
 - constructors, through `NEW`, `SUPER(` and `THIS-OBJECT(`
 - `RUN` of internal and external procedures
 - the common built-in functions
 
 An overloaded method shows every overload, with the one your arguments match listed first. If the arguments match none of them, none is marked.
 
-If oxabl can't resolve a call, you get no signature. Methods of built-in classes don't have signatures yet. Signature help follows VS Code's `editor.parameterHints.enabled` setting.
+If oxabl can't resolve a call, you get no signature. Signature help follows VS Code's `editor.parameterHints.enabled` setting.
 
 ### Parameter-name hints
 
@@ -99,7 +99,7 @@ Hints are off by default. Turn them on with `oxabl.inlayHints.parameters`.
 
 To keep the noise down, a call only gets hints when oxabl knows exactly one declaration for it. An argument also gets no hint when its name already says what the parameter is: the same name, `cLabel` for `pcLabel`, or any name that is the end of the other.
 
-One known rough edge: after you edit a function in one file, hints in another open file can show the old parameter names until that file changes too.
+A change of a parameter list also updates the hints of the other open files that call it.
 
 ### Parameter lists that start with an include
 
@@ -124,6 +124,8 @@ Point at a name to see what it is.
 | Class | The class header |
 | Schema table or field | Format, label and the indexes it belongs to |
 | Temp-table | Fields and indexes, including those it takes with `LIKE`, plus a note when the `LIKE` source isn't in the loaded schema |
+| Built-in class or interface | Its header, the kind and a link to the Progress documentation |
+| Member of a built-in class | Each overload, the declaring type and the link |
 | Built-in function, statement keyword or system handle | Its name and a link to the Progress documentation |
 
 Names declared in include files work too. A name that doesn't resolve, or that two files both supply, shows nothing.

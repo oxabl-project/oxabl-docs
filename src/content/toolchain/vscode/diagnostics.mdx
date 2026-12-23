@@ -13,6 +13,8 @@ Lint and semantic diagnostics show in the Problems panel. The rule severities co
 
 A finding from the `strict.handles` and `strict.nulls` rules lists the statements on its path under it. Examples are the `FIND ... NO-ERROR` that may leave a buffer empty, or the create of a handle that leaks. Click one to go to it, also in an include file.
 
+Some findings end with a hint on a line of their own, such as the name you probably meant or the argument that doesn't fit its parameter.
+
 ## Include context
 
 An include file (`.i`) has no meaning alone: a variable it declares is used or unused only in a file that includes it. So an open include starts in fragment mode, and the status bar says `oxabl: fragment`.
@@ -37,6 +39,10 @@ A finding with a fix shows a light bulb. Press `Ctrl+.` (**Quick Fix...**) to ap
 | `unused-variable` (LINT0002) | **Remove unused variable `<name>`** | Deletes the whole declaration. Offered only for a local variable, or a `PRIVATE` one in a class. Parameters get no fix. |
 | `undefined-symbol` (LINT0001), for a class name | **Add `USING <pkg.Name>.`** | Offered when exactly one class has that name, in the workspace or the built-in classes. A qualified name gets no fix. |
 | `default-lock` (LK001) | **Add NO-LOCK** and **Add EXCLUSIVE-LOCK** | Two fixes. A `CAN-FIND` gets only **Add NO-LOCK**. |
+| `undefined-symbol` (LINT0001), `unknown-table-or-field` (LINT0003), `unknown-member` (CL007) | **Change to `x`** | Offered when exactly one name is clearly near the one written. It's a guess, so `oxabl check --fix` never applies it. |
+| `database-ambiguous-table` (LINT0011) | **Write `<database.table>`** | One fix for each database that holds the name. |
+| `missing-override` (CL010) | **Add OVERRIDE** | |
+| `missing-interface-member` (CL008), `missing-abstract-member` (CL009) | **Add a stub of ...** | Adds the method, property or event before the `END` of the class. |
 
 Keywords a fix adds follow the project's `keyword_case`.
 

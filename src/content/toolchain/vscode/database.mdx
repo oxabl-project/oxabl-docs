@@ -16,10 +16,10 @@ ABL doesn't show some database facts: the index a search uses, the lock a read t
 | `index <name>` | After the buffer name | A search where oxabl can tell which index is used. | None |
 | `index <name>, WHOLE-INDEX` | After the buffer name | The same, when no condition brackets the index. | None |
 | `SHARE-LOCK` | After the buffer name | A read that names no lock. | `default-lock` (LK001) |
-| `transaction starts` / `transaction ends` | Before and after the block | A block that is a transaction only because it updates the database, and a main block that is the transaction. | `implicit-transaction` (TX001) for a nested block, `procedure-wide-transaction` (TX002) for the main block |
+| `transaction starts` / `transaction ends`, off by default | Before and after the block | A block that is a transaction only because it updates the database, and a main block that is the transaction. | `implicit-transaction` (TX001) for a nested block, `procedure-wide-transaction` (TX002) for the main block |
 | `<buffer> scope starts` / `<buffer> scope ends` | Before and after the block | A buffer scope that a reference outside a `FOR` block widens to the procedure. | `scope-widened` (TX005) |
 
-The index hint shows in every project. The other kinds show only where `oxabl.toml` turns on their rule. A project that enables a rule from `strict.locks`, `strict.transactions` or `strict.access` gets them, for example:
+The index hint shows in every project. The transaction hints need `oxabl.inlayHints.transactions` set to `true`; the [transaction view](/toolchain/vscode/transactions/) shows the same blocks without moving code. The other kinds show only where `oxabl.toml` turns on their rule. A project that enables a rule from `strict.locks`, `strict.transactions` or `strict.access` gets them, for example:
 
 ```toml
 [workspace.lint]
@@ -72,6 +72,8 @@ The Explorer has an **ABL Schema** view of the `.df` files that `[workspace.sche
 - Problems with a database show at the top of it. They include an `UPDATE`, `DROP` or `RENAME` that oxabl doesn't apply, and a field of an unknown table.
 
 With several `.df` files, the tree shows what each file declares. A delta file shows the tables it changes, with the fields and indexes it declares itself.
+
+With [several databases](/toolchain/configure/oxabl-toml/#several-databases), the tree groups the files under their logical names, and a file that two databases share shows once for each. Hover and completion name the database of a table, and completion after `db.` lists its tables.
 
 With no schema configured, the view says why. A warning above the tree names a schema directory that has no `.df` file.
 
@@ -158,6 +160,9 @@ A `.df` file you open in VS Code is a schema file, not ABL. The extension gives 
 
 | Feature | What you get |
 | --- | --- |
+| Format | **Format Document** writes the layout of the OpenEdge dump program, as [`oxabl format`](/toolchain/commands/format/) does. |
+| References and rename | Find All References and rename work on the name of a table or a field, in the `.df` files and in code. References also work on an index. |
+| Reference lenses | A count of uses above each `ADD` directive. See [counts in .df files](/toolchain/vscode/navigation/#counts-in-df-files). |
 | Colours | A grammar colours the directives (`ADD`, `UPDATE`, `RENAME`, `DROP`), the object kinds, the attributes, strings, numbers, comments and the trailer. |
 | Diagnostics | The loader's own messages (`SCHEMA0001` and the others) and the `.df` rules. |
 | Outline | A table with its fields and indexes, and each sequence. A directive such as `DROP TABLE t` is one entry. |
@@ -192,10 +197,16 @@ For a file that `[workspace.schema]` names, oxabl first reads the files before i
 
 A comment, a string that starts before the word, a `DROP` or `RENAME` directive and the footer give no item.
 
+### Rename a table or a field
+
+Press `F2` on the name of a table or a field, in a configured `.df` file or in code. One rename changes the `.df` files and the code. With `delta` set in [`[workspace.schema]`](/toolchain/configure/oxabl-toml/#workspaceschema), it appends a `RENAME` directive to that file. Without it, it changes the `ADD` directives in place.
+
+A place that can name the object at run time, such as `BUFFER-FIELD("CustName")` or a dynamic query, is not changed. VS Code asks you to confirm an edit that leaves such places.
+
 ### Good to know
 
-- An edit of an open `.df` file changes only that file's features. Your ABL diagnostics, completion and the **ABL Schema** view keep the schema from disk until you save the file.
-- **Format Document** doesn't format a `.df` file. It never treats the text as ABL.
+- An edit of an open `.df` file changes only that file's features. Your ABL diagnostics, completion, references and the **ABL Schema** view keep the schema from disk until you save the file.
+- **Format Document** leaves a `.df` file with a parse error as it is. **Format Selection** does nothing in a `.df` file.
 - The server serves at most 256 `.df` files at a time and keeps the parse of the 8 most recent. A very large dump (10 MB or more) costs hundreds of megabytes while it is open. An outline over 5,000 entries drops the fields and indexes of every table and keeps the tables.
 - A server older than 11.0.0 gets no `.df` documents from the extension, so it never reads them as ABL.
 

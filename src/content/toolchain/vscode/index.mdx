@@ -55,6 +55,7 @@ env = { DLC = "/usr/dlc" }
 | [Navigate](/toolchain/vscode/navigation/) | Go to definition, references, implementations, call and type hierarchy. |
 | [Diagnostics and formatting](/toolchain/vscode/diagnostics/) | Live diagnostics, include context, quick fixes, source actions, format on save. |
 | [Database and schema](/toolchain/vscode/database/) | Database inlay hints, the ABL Schema view with table usage and index use, schema hover, join completion, and `.df` files with their own diagnostics, outline and completion. |
+| [Transaction view](/toolchain/vscode/transactions/) | Where each transaction and buffer scope starts and ends, go to the statement that began a transaction, and a mark when an edit begins one. |
 | [Build](/toolchain/vscode/build/) | Build on open and on save, compiler messages in the Problems panel, compile views and check syntax. |
 | [Run and debug](/toolchain/vscode/run-and-debug/) | Run a program, open the OpenEdge tools, debug on the AVM and with PASOE. |
 | [Progress documentation](/toolchain/vscode/documentation/) | The Progress documentation in the editor. |
@@ -110,4 +111,4 @@ Other ABL extensions also provide a grammar and language features. When two gram
 
 ## Companion extension
 
-[Even Better TOML](https://marketplace.visualstudio.com/items?itemName=tamasfe.even-better-toml) is optional. With it, `oxabl.toml` gets completion and validation from the schema this extension ships.
+[Even Better TOML](https://marketplace.visualstudio.com/items?itemName=tamasfe.even-better-toml) is optional. With it, `oxabl.toml` gets completion and validation from the schema of the `oxabl` release that the extension bundles. It downloads the schema from GitHub.
