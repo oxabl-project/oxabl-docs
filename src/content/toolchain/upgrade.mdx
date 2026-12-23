@@ -62,3 +62,4 @@ oxabl also reads more of your code, so a rule you already use can find more:
 - A rename no longer stops at a call with a computed name or at a string that holds the old name. It [warns with the places](/toolchain/vscode/navigation/#rename) and changes the rest.
 - The transaction inlay hints are now off. The [transaction view](/toolchain/vscode/transactions/) shows the same blocks without moving code. To get the hints back, set `oxabl.inlayHints.transactions` to `true`.
 - Sticky scroll in ABL files follows the folding ranges, so it keeps the header of a block in view.
+- The language server [starts from a stored index](/toolchain/vscode/install/#the-oxabl-daemon). The first start after the upgrade still reads the whole workspace.

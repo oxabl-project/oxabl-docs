@@ -79,6 +79,8 @@ The language server uses a shared oxabl daemon for each workspace. On a busy mac
 
 Each daemon keeps a short log for its workspace. When a daemon exits, the report of the language server ends with the last lines of that log, also when the client that started it is gone. On Linux, a socket path that is too long for a daemon is an error that names the path. Set `XDG_RUNTIME_DIR` or `TMPDIR` to a shorter directory.
 
+The daemon keeps what it learned about each file in the cache directory of oxabl. The next start reads it and analyzes only the files that changed since. It holds names and paths of your code but no source text, and only your user can read it. To turn it off, set `OXABL_INDEX_STORE=off` in the environment of the editor.
+
 ## Windows and WSL
 
 oxabl runs natively on Windows x86_64 (`win32-x64`) and on Linux x86_64. In a local Windows window the extension installs the Windows binary (`oxabl.exe`, in `%LOCALAPPDATA%\oxabl\bin`), or uses the one bundled in the `win32-x64` VSIX. The extension runs where the folder is: in a WSL window, it runs in WSL, so the CLI is the Linux binary there.
