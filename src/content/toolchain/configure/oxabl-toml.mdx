@@ -542,7 +542,7 @@ command = ["_progres", "-b", "-q", "-pf", "build.pf", "-p", "{program}"]
 | `entry_classes` | list of paths | `[]` | `.cls` files that the runtime loads from its configuration, such as web handlers, so that no code names them. Exact paths from the root, with `/`. A listed class with no package compiles with its own directory first on its `PROPATH`. The build fails on an entry that can't compile this way, or that code refers to in a way that contradicts it. |
 | `encrypted_reads` | table of lists | `{}` | For an encrypted file (path from the root), the files it reads. `[]` says it reads none. The build trusts the list, and an overlay can't set it. |
 
-A key whose name contains `password`, `passwd`, `secret`, `token`, `apikey`, `privatekey`, `accesskey` or `credential` is refused at any depth, so `[build.workers.env]` can't hold a secret. The remote cache's own settings aren't in `oxabl.toml`: they live in `.oxabl/cache.toml`.
+A key whose name contains `password`, `passwd`, `secret`, `token`, `apikey`, `privatekey`, `accesskey` or `credential` is refused at any depth, so `[build.workers.env]` can't hold a secret. The keys below `[workspace.schema]` and `[workspace.lint]` are the exception: they name classes, rules and tables, so [`[workspace.schema.classes]`](#sensitive-fields) takes `secret` and `credential` in a project that builds. The remote cache's own settings aren't in `oxabl.toml`: they live in `.oxabl/cache.toml`.
 
 ### `[build.workers]`
 
