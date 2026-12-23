@@ -20,15 +20,15 @@ oxabl db classify
 `db diff` shows what changed between two schemas, object by object. Each side is a `.df` file or a folder of `.df` files. A folder loads its files in the order of their names, and later files add to earlier ones, as the loader merges them.
 
 ```sh
-oxabl db diff db/old.df db/new.df
+oxabl db diff db/old.df db/new.df --renames renames.txt
 ```
 
 ```text
-+ table invoice
+~ table customer: AREA "Data" -> "Archive" (physical)
 - field customer.fax
 ~ field customer.name: FORMAT "x(8)" -> "x(10)"
-~ table customer: AREA "Data" -> "Archive" (physical)
 > field customer.phone -> customer.tel
++ table invoice
 ```
 
 - `+` is added, `-` removed, `~` changed and `>` renamed. A field or index is written as `table.name`.
@@ -89,6 +89,7 @@ OpenEdge hasn't confirmed every order and form that the delta can write. The ope
 | `--physical` | With `--format df`, also writes physical attributes. |
 | `--reverse` | Compares `B` with `A`, and reverses the rename lines. |
 | `--codepage <NAME>` | With `--format df`, the code page of the delta. |
+| `--databases` | Compares two folders database by database. The name of each file, without `.df`, is its database, and each database gets its own section. There is no delta for more than one database. |
 
 `--format json` prints one object with `version` (`1`), the files of each side in `a` and `b`, `tables`, `sequences`, `hintProblems`, `dataLoss` and `notWritable`. Each table and sequence has a `name`, a `change` (`added`, `removed`, `renamed`, `changed` or `same`), the old name in `from` for a rename, and its `attributes`, each with a `keyword`, a `class` (`logical` or `physical`), `old` and `new`.
 
