@@ -10,7 +10,7 @@ sidebar:
 | `oxabl.enable` | `true` | Enable the language server. A change applies at once. |
 | `oxabl.server.path` | `""` | Absolute path to `oxabl`. It comes first. Empty means: the CLI that the extension installed, when it is not older than the bundled binary; the binary bundled in the extension; then `~/.local/bin/oxabl` (on Windows `%LOCALAPPDATA%\oxabl\bin\oxabl.exe`; `$OXABL_INSTALL_DIR/oxabl` when set), then `PATH`. See [which binary the editor runs](/toolchain/vscode/install/#which-binary-the-editor-runs). |
 | `oxabl.build.enable` | `true` | Build when the folder opens and when files change. The commands work in either case. A change applies at once. |
-| `oxabl.build.debounce` | `500` | Milliseconds of quiet before a build starts. A build starts at the latest 5 seconds after the first change. |
+| `oxabl.build.debounce` | `500` | How close together saves must be, in milliseconds, for the next build to wait until they stop. The wait is at most 5 seconds. `0` starts a build at each save. |
 | `oxabl.build.args` | `[]` | Arguments added to `oxabl build`, for example `["--config-overlay", "/path/overlay.toml"]`. They also go to the call that reads the build setup. |
 | `oxabl.trace.server` | `off` | `off`, `messages` or `verbose`. Trace the JSON-RPC traffic with the server, for debugging. |
 | `oxabl.semanticTokens.enable` | `true` | Colour names by what they are, from the language server. The grammar colours everything else. A change applies at once. |
