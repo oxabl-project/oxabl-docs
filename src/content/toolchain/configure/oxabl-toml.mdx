@@ -18,6 +18,8 @@ Every table is optional except `[workspace]`, which needs a `name`. A key you le
 | [`[workspace.schema]`](#workspaceschema) | The `.df` schema files. |
 | [`[workspace.preprocessor]`](#workspacepreprocessor) | The compile environment that `&IF` reads. |
 | [`[workspace.lint]`](#workspacelint) | Which lint rules run, and at what severity. |
+| [`[workspace.baseline]`](#workspacebaseline) | How `oxabl check` treats its baseline file. |
+| [`[workspace.unused]`](#workspaceunused) | The entry points that `oxabl unused` doesn't report. |
 | [`[workspace.style]`](#workspacestyle) | How `oxabl format` lays out code. |
 | [`[workspace.features]`](#workspacefeatures) | Turns diagnostics or formatting off. |
 | [`[build]`](#build) | How `oxabl build` stores state, compiles and starts workers. |
@@ -88,7 +90,7 @@ Where oxabl finds your code, and how it reads it.
 | Key | Type | Default | What it does |
 | --- | --- | --- | --- |
 | `include_paths` | list of paths | `[]` | Where to look for include files, classes and `RUN` targets, in order. The first match wins, like a `PROPATH`. `-I` paths on the command line are searched before these. Two entries have a special meaning: `$DLC` or `$DLC/<dir>` is a directory under `dlc`, and `$LIB:<name>` names a procedure library from `[build.libraries]`. oxabl doesn't search a library, because it holds r-code. |
-| `dlc` | path, or unset | unset | The directory on this machine that holds the include sources of your OpenEdge installation, for `$DLC` entries in `include_paths`. Without it, includes under a `$DLC` entry don't resolve. The environment variable `OXABL_DLC_SOURCES` overrides it. A path that differs between machines belongs there rather than in a committed file. |
+| `dlc` | path, or unset | unset | The directory on this machine that holds the sources of your OpenEdge installation: the include files for `$DLC` entries in `include_paths`, and the class files of the `OpenEdge.*` and `Ccs.*` types, which the editor opens and describes. Without it, includes under a `$DLC` entry don't resolve. The environment variable `OXABL_DLC_SOURCES` overrides it. A path that differs between machines belongs there rather than in a committed file. |
 | `root_relative_include_paths` | list of paths | `[]` | Paths searched first, relative to the directory of each program. `[".", "rf"]` makes a program in `src/app` search `src/app` and `src/app/rf` before `include_paths`. |
 | `root_extensions` | list of strings | `["p", "w", "cls", "v"]` | The extensions a directory walk checks, without the dot, in any case. The list replaces the default, so keep the ones you still need. `i` is refused with a warning, because an include file is never checked on its own. |
 | `run_extensions` | list of strings | `["p", "w"]` | The extensions tried, in order, for a `RUN` target written without one (`RUN post-order`). |
@@ -97,11 +99,12 @@ Where oxabl finds your code, and how it reads it.
 | `fallback_encoding` | same values, or unset | unset | With `encoding = "utf-8"`, the encoding for a file that isn't valid UTF-8. For a tree that mixes the two. |
 | `exclude` | list of globs | `[]` | Files and directories that no directory walk reads, relative to `oxabl.toml` and written with `/`. `*` stays in one directory, `**` crosses directories, and a directory matches every file under it. `oxabl check`, `oxabl check --watch`, `oxabl format`, the language server, the class listing and `oxabl build` all apply it. A file you name on the command line is still read. |
 | `directories` | list of paths | `[]` | The directories `oxabl build` walks for programs to compile. Empty means the whole workspace root. A path that isn't a directory is a build error. `oxabl check` and `oxabl format` use the path you give them, not this key. |
+| `rcode_only` | list of paths | `[]` | Directories of delivered r-code, which has no source by design. No globs. The [rcode rules](#rcode-rules) judge no r-code below them, and [`oxabl clean`](/toolchain/commands/clean/) removes nothing below them. The `dlc` directory always counts. |
 
 Without an `encoding` that fits, a single-byte file can't be read:
 
 ```text
-error: cannot read src/app/latin.p: not valid UTF-8 (invalid byte at offset 55); set `[workspace.sources] encoding` for a single-byte source
+error: cannot read src/app/latin.p: not valid UTF-8 (invalid byte at offset 55); set `[workspace.sources] encoding` for a single-byte source; no oxabl.toml was found at or above `/home/you/acme`, so UTF-8 was used
 ```
 
 ### Source encodings
@@ -162,12 +165,39 @@ A library with no declaration keeps class findings quiet, because oxabl can't ru
 | Key | Type | Default | What it does |
 | --- | --- | --- | --- |
 | `files` | list of paths | `[]` | `.df` schema dump files, or directories of them. With a schema, oxabl checks table and field names (`LINT0003`) and runs the rules that need to know which tables are in the database. `oxabl check` also lints these files themselves, with the [schema rules](#schema-rules-df-files). `--schema` replaces this list for one run. |
+| `delta` | path, or list of paths | unset | The file of `files` that a rename of a table or a field appends its `RENAME` directive to. Without it, a rename changes the `ADD` directives in place. See [Several databases](#several-databases). |
+| `database` | table | `{}` | The database of a file or folder of `files`, for a file whose name isn't the database's logical name. See [Several databases](#several-databases). |
+| `classes` | table, or a path | unset | The fields that hold sensitive data. See [Sensitive fields](#sensitive-fields). |
 
 A file that can't be read is a warning, and the run goes on without it:
 
 ```text
 warning: schema: [SCHEMA0001] cannot read schema file `nosuch.df`: No such file or directory (os error 2)
 ```
+
+### Several databases
+
+A project that compiles against two or more databases keeps each one apart, as the compiler does. A table name that two databases hold needs its database, unless a default buffer already decides it (`LINT0011`), and `ledger.customer` and `stock.customer` are two tables. A project whose schema files describe one database reads as one database.
+
+Each schema file belongs to a database. The entry of `[workspace.schema.database]` for the file, or for the folder that holds it, names it. Without an entry, the file name without `.df` does, so `schema/ledger.df` belongs to `ledger`.
+
+```toml
+[workspace.schema]
+files = ["schema/ledger.df", "schema/stock.df", "schema/ledger-changes.df"]
+delta = "schema/ledger-changes.df"
+
+[workspace.schema.database]
+"schema/ledger-changes.df" = "ledger"
+
+[workspace.preprocessor]
+databases = ["ledger", "stock"]
+aliases = { app = "ledger" }
+```
+
+- **Names.** A value is a logical name of [`[workspace.preprocessor] databases`](#workspacepreprocessor), not an alias. A list, such as `["live", "archive"]`, gives one schema to two databases.
+- **Deltas.** `delta` takes a list with at most one file for each database. A rename appends to the delta of the object's database, and edits the `ADD` directives for a database with no delta.
+- **A file with no database**, in a project whose other files name two or more, is the warning `SCHEMA0040`, and the whole schema is read as one database until you name the file.
+- **A database with no file** is connected, but oxabl doesn't know what it holds. A name that it could hold gives no finding, and a rename that would touch such a name refuses.
 
 ## `[workspace.preprocessor]`
 
@@ -182,6 +212,7 @@ The AVM answers some preprocessor names from the machine that compiles the code.
 | `proversion` | string, or unset | unset | `{&PROVERSION}` and the `PROVERSION` function, such as `"12.8"`. |
 | `databases` | list of strings, or unset | unset | The logical names of the databases connected at compile time, in connection order. `CONNECTED`, `DBTYPE` and `LDBNAME` answer from it. `[]` means none. |
 | `database-types` | table | `{}` | `DBTYPE` by logical name, such as `{ stock = "ORACLE" }`. A listed database not named here is `PROGRESS`. |
+| `aliases` | table | `{}` | The aliases that a session creates before it compiles, with the database of each, such as `{ app = "ledger" }`. |
 
 `proversion` has no default because a tool can't guess it. Until you set it, an `&IF` that reads it is decided as if it were empty, and oxabl says so:
 
@@ -199,14 +230,15 @@ Which rules run, and at what severity.
 
 | Key | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `enable` | list of group names | `[]` | Turns groups on. `"strict"` turns on every `strict.*` group. `"style"` and `"schema"` are groups of their own. |
+| `enable` | list of group names | `[]` | Turns groups on. `"strict"` turns on every `strict.*` group. `"style"`, `"schema"`, `"security"`, `"rename"` and `"rcode"` are groups of their own. |
 | `disable` | list of group names | `[]` | Turns groups off. Applied after `enable`. |
 | `<rule> = "<severity>"` | severity | the rule's default | Sets one rule's severity, by name (`unused-variable`) or code (`LINT0002`). A severity turns the rule on, even when its group is off. |
 | `overrides` | list of tables | `[]` | Settings for some files only. See below. |
+| `security` | table | `{}` | What the [security rules](#security-rules) allow. |
 
 A severity is `"off"`, `"hint"`, `"info"`, `"warn"` (or `"warning"`) or `"error"`. Every severity except `off` fails `oxabl check`.
 
-The `default` group is always on and can't be turned off as a group; set its rules to `off` one by one. The `strict.*` groups, `style` and `schema` are off until you enable them. The `strict.*` rules are stricter than the defaults and can flag code that is correct, so turn them on where you want that check. `style` holds rules about how names are written, and `schema` holds design rules for `.df` files.
+The `default` group is always on and can't be turned off as a group; set its rules to `off` one by one. Every other group is off until you enable it. The `strict.*` rules are stricter than the defaults and can flag code that is correct, so turn them on where you want that check. `style` holds rules about how names are written, `schema` holds design rules for `.df` files, `security` holds rules about data and triggers, `rename` points at the code that makes a rename refuse, and `rcode` judges the files of a project.
 
 ### Overrides
 
@@ -228,19 +260,32 @@ Settings apply lowest first: the rule's default, then `[workspace.lint]`, then e
 
 | Code | Name | Group | Default | Reports |
 | --- | --- | --- | --- | --- |
-| `LINT0001` | `undefined-symbol` | `default` | error | A name that resolves to nothing in scope. |
+| `LINT0001` | `undefined-symbol` | `default` | error | A name that resolves to nothing in scope, such as a variable, or a class in `NEW`, `USING` or a type. The message can say where else the name is defined, or suggest a near name with a quick fix. |
 | `LINT0002` | `unused-variable` | `default` | warning | A variable or parameter that nothing references. |
-| `LINT0003` | `unknown-table-or-field` | `default` | warning | A field or sequence the loaded schema doesn't declare. A table named only in a record phrase (`FOR EACH`, `FIND`, `DEFINE BUFFER ... FOR`) isn't checked. |
+| `LINT0003` | `unknown-table-or-field` | `default` | warning | A field or sequence the loaded schema doesn't declare, with a quick fix when a name is clearly near. A table named only in a record phrase (`FOR EACH`, `FIND`, `DEFINE BUFFER ... FOR`) isn't checked. |
 | `LINT0004` | `type-mismatch-assignment` | `default` | warning | An assignment whose value type doesn't fit the target. |
 | `LINT0005` | `block-var-used-outside` | `default` | info | A block-defined variable read outside its block before it's set. |
 | `LINT0006` | `assigned-but-never-read` | `default` | warning | A variable that's written but never read. |
 | `LINT0007` | `extent-out-of-range` | `default` | error | A constant subscript of a database field that is `0`, negative or above its `EXTENT`, or a subscript on a field that has no `EXTENT`. The compiler refuses both. A subscript that isn't a constant isn't judged. |
 | `LINT0008` | `lob-field-misuse` | `default` | error | A `BLOB` or `CLOB` field used where the compiler refuses it: a `CLOB` compared with a character value, joined with `+` or given to `SUBSTRING`, a character value assigned to a `BLOB`, a large object in the `WHERE` of a `FOR EACH` or `FIND`, or one shown with `DISPLAY`, `MESSAGE` or `PUT`. Move the data with `COPY-LOB`. |
-| `CL001` | `run-value` | `strict.calls` | warning | `RUN VALUE(...)`, which calls a procedure chosen at run time. |
+| `LINT0009` | `class-name-mismatch` | `default` | error | A `CLASS`, `INTERFACE` or `ENUM` name that the path of its file doesn't end with, such as `CLASS ap.Other` in `ap/Thing.cls`. The compiler refuses it. |
+| `LINT0010` | `class-missing-package` | `default` | warning | A class name with no package in a file below a directory of an include path. The compiler accepts it only with that directory on the `PROPATH`. For a class that the runtime loads that way, add the directory to `include_paths`, list the file in [`[build].entry_classes`](#build), or turn the rule off for it. |
+| `LINT0011` | `database-ambiguous-table` | `default` | error | With [several databases](#several-databases): a table or sequence name without its database that two of them hold. Each database is a fix to choose from. |
+| `CL001` | `run-value` | `strict.calls` | warning | `RUN VALUE(...)` and `CREATE CALL`, which call a procedure chosen at run time. |
 | `CL002` | `dynamic-invoke` | `strict.calls` | warning | `DYNAMIC-FUNCTION`, `DYNAMIC-INVOKE`, `DYNAMIC-NEW`, `DYNAMIC-PROPERTY` and `CALL` objects. |
 | `CL003` | `signature-mismatch` | `strict.calls` | warning | A `RUN` whose arguments differ from the callee's parameters in count, kind, mode or type. |
 | `CL004` | `unresolved-call` | `strict.calls` | warning | A `RUN` of a name that's neither a procedure of the file nor a program on the search paths. |
 | `CL005` | `shared-state` | `strict.calls` | warning | `NEW SHARED` and `SHARED` definitions. |
+| `CL006` | `member-call-mismatch` | `strict.calls` | warning | A call of a method, or a `NEW`, of a built-in class that no overload takes. |
+| `CL007` | `unknown-member` | `strict.calls` | warning | A member name that a built-in class or a class of the workspace doesn't have. |
+| `CL008` | `missing-interface-member` | `strict.calls` | warning | A method, property or event of an interface that the class doesn't implement. A fix adds a stub. |
+| `CL009` | `missing-abstract-member` | `strict.calls` | warning | An `ABSTRACT` member of a superclass that a concrete class doesn't implement. A fix adds a stub. |
+| `CL010` | `missing-override` | `strict.calls` | warning | A method with the signature of an inherited method and no `OVERRIDE`. |
+| `CL011` | `override-without-base` | `strict.calls` | warning | `OVERRIDE` on a method that no superclass has with those parameters. |
+| `CL012` | `computed-event-name` | `rename` | warning | An event statement or callback that names its procedure with an expression. |
+| `CL013` | `unfollowed-handle-call` | `rename` | warning | A call that oxabl can't follow to a program, such as `RUN name IN` a handle that isn't set by one `RUN ... PERSISTENT SET`. |
+| `CL014` | `super-procedure` | `rename` | warning | `ADD-SUPER-PROCEDURE`. |
+| `CL015` | `output-overwritten` | `strict.calls` | warning | An `OUTPUT` argument that's overwritten on every path before anything reads it. |
 | `TX001` | `implicit-transaction` | `strict.transactions` | warning | A block that's a transaction only because it updates the database. |
 | `TX002` | `procedure-wide-transaction` | `strict.transactions` | warning | A main block that's a transaction block, so the transaction spans the procedure. |
 | `TX003` | `transaction-spans-ui` | `strict.transactions` | warning | A statement that waits for the user inside a transaction. |
@@ -248,28 +293,33 @@ Settings apply lowest first: the rule's default, then `[workspace.lint]`, then e
 | `TX005` | `scope-widened` | `strict.transactions` | warning | A reference outside a `FOR` block that raises the block's buffer scope to the procedure. |
 | `TX006` | `missing-no-undo` | `strict.transactions` | warning | A variable, parameter, temp-table or property defined without `NO-UNDO`. |
 | `LK001` | `default-lock` | `strict.locks` | warning | A database read with no lock phrase, which takes `SHARE-LOCK`. |
-| `LK002` | `lock-outlives-transaction` | `strict.locks` | warning | A record still `SHARE-LOCK`ed after its transaction, because the buffer's scope is wider. |
+| `LK002` | `lock-outlives-transaction` | `strict.locks` | warning | A record still locked after its transaction, because the buffer's scope is wider: the main block, or in a class the class. |
 | `LK003` | `lock-upgrade-in-loop` | `strict.locks` | warning | A `NO-LOCK` read upgraded to `EXCLUSIVE-LOCK` on every iteration of a loop. |
-| `DB001` | `find-in-loop` | `strict.access` | warning | A `FIND` or `CAN-FIND` that runs once per row of a `FOR EACH` or query loop. |
+| `LK004` | `locked-never-true` | `strict.locks` | warning | A `LOCKED` test after a `FIND` that takes a lock without `NO-WAIT`, which waits, so it's never locked. |
+| `DB001` | `find-in-loop` | `strict.access` | warning | A `FIND` or `CAN-FIND` that runs once per row of a `FOR EACH` or query loop, or once per iteration of a counted loop whose counter it searches by. |
 | `DB002` | `whole-index-scan` | `strict.access` | warning | A search whose condition brackets no index, so it reads a whole index. |
 | `DB005` | `find-not-unique` | `strict.access` | warning | A `FIND` with no `FIRST`, `LAST`, `NEXT` or `PREV` whose condition doesn't match every field of a unique index. |
 | `DB006` | `unknown-use-index` | `strict.access` | warning | A `USE-INDEX` that names no index of the table, or an inactive one. |
+| `DB007` | `break-group-skipped` | `strict.access` | warning | A `FIRST-OF` or `LAST-OF` test in a `BREAK BY` loop that a `NEXT` or a condition on the row can skip, so the group's work never runs. |
+| `DB008` | `class-buffer-moved` | `strict.access` | warning | In a class, a record in the default buffer that's used after a call of a method that moves the same buffer. |
+| `DB009` | `class-buffer-unpositioned` | `strict.access` | warning | A method that tests or reads a class default buffer before it positions it, so it answers from an earlier call. |
+| `DB010` | `condition-always-false` | `strict.access` | warning | An `IF` or `WHILE` condition that's never true: `AVAILABLE` of a buffer that every path released, or a `FALSE` written by hand. |
 | `HD001` | `handle-not-deleted` | `strict.handles` | warning | A dynamic object that some path loses without deleting it. |
 | `HD002` | `delete-not-in-finally` | `strict.handles` | warning | A delete that an error between the create and the delete skips. |
-| `HD003` | `persistent-procedure-leak` | `strict.handles` | warning | A persistent procedure that nothing deletes. |
+| `HD003` | `persistent-procedure-leak` | `strict.handles` | warning | A persistent procedure that nothing deletes, or that a public method runs into the same private field on every call. |
 | `HD004` | `memptr-not-freed` | `strict.handles` | warning | A `MEMPTR` given a size and never set back to 0. |
 | `HD005` | `missing-widget-pool` | `strict.handles` | warning | Dynamic objects created with no widget pool scoped to the procedure. |
 | `NL001` | `unknown-in-comparison` | `strict.nulls` | warning | A possibly unknown variable in an ordering comparison or condition. |
 | `NL002` | `unknown-propagation` | `strict.nulls` | warning | A possibly unknown variable in arithmetic that's stored or displayed. |
 | `NL003` | `field-after-failed-find` | `strict.nulls` | warning | A buffer field used after a `FIND ... NO-ERROR` that may have failed, with no `AVAILABLE` test. |
 | `NL004` | `nullable-db-field` | `strict.nulls` | warning | A database field that starts at `?` and isn't mandatory, used without a test for `?`. |
-| `NL005` | `missing-return` | `strict.nulls` | warning | A method or function with a return type that can end, or `RETURN`, without a value. |
+| `NL005` | `missing-return` | `strict.nulls` | warning | A method, function or property getter with a return type that can end, or `RETURN`, without a value. |
 | `IG001` | `create-misses-mandatory` | `strict.integrity` | warning | A `CREATE` of a record of a table with a mandatory field that starts at `?`, when no statement before the record is written assigns the field. The write fails with error 110. |
 | `IG002` | `create-misses-unique-key` | `strict.integrity` | warning | A `CREATE` where no statement before the record is written assigns a field of an active unique index, and every field of the index starts at a value other than `?`. A second such record fails with error 132. |
 | `IG003` | `valexp-bypassed` | `strict.integrity` | warning | An assignment, `BUFFER-COPY`, `RAW-TRANSFER` or `IMPORT` that writes a field that has a `VALEXP` in the schema. OpenEdge runs a field's `VALEXP` only for `UPDATE`, `SET` and `PROMPT-FOR`. |
-| `ST001` | `abbreviated-schema-name` | `style` | warning | A table or field name written as a proper prefix of its schema name (`customer.CustNa` for `CustName`). A new field or table with the same prefix makes it ambiguous. `oxabl check --fix` writes the full name. |
+| `ST001` | `abbreviated-schema-name` | `style` | warning | A table or field name written as a proper prefix of its schema name (`customer.CustNa` for `CustName`). A new field or table with the same prefix makes it ambiguous. `oxabl check --fix` writes the full name, with its database when the plain name would mean another table. |
 
-These rules need a schema, so they're quiet without one: `LINT0003`, `LINT0007`, `LINT0008`, the `strict.locks` rules, the `strict.transactions` rules except `TX003`, `TX004` and `TX006`, the `strict.access` rules, `NL003`, `NL004`, the `strict.integrity` rules and `ST001`. They report only on tables of the loaded schema, never on a temp-table. The `strict.transactions`, `strict.locks`, `strict.access` and `strict.integrity` rules also report nothing in a file with a parse error or an include that didn't expand, because the missing text can hold a block, a buffer or a temp-table.
+These rules need a schema, so they're quiet without one: `LINT0003`, `LINT0007`, `LINT0008`, the `strict.locks` rules, the `strict.transactions` rules except `TX003`, `TX004` and `TX006`, the `strict.access` rules on database tables, `LINT0011`, `ABLSEC017`, `ABLSEC020`, `ABLSEC021`, `NL003`, `NL004`, the `strict.integrity` rules and `ST001`. They report only on tables of the loaded schema, never on a temp-table. The `strict.transactions`, `strict.locks`, `strict.access` and `strict.integrity` rules also report nothing in a file with a parse error or an include that didn't expand, because the missing text can hold a block, a buffer or a temp-table.
 
 ### Schema rules (`.df` files)
 
@@ -291,6 +341,7 @@ A rule in group `default` is always on and reports what OpenEdge refuses when it
 | `DF009` | `table-without-unique-index` | `schema` | warning | A table that the file declares and that has no active unique index. |
 | `DF010` | `duplicate-dump-name` | `schema` | warning | Two tables of one database with the same `DUMP-NAME`. OpenEdge renames the later one when it loads the file. |
 | `DF012` | `name-shadows-abbreviation` | `schema` | warning | A field name that is a proper prefix of another field of the table, or a table name that is a proper prefix of another table, when the file adds or renames one of the two. A program that writes the shorter name for the longer one then means something else, or no longer compiles. |
+| `DF013` | `delta-drops-used-object` | `schema` | warning | A `DROP` or `RENAME` of a table, field, index or sequence that the code uses. It needs a pass over the whole project, so it reports in the editor and in [`oxabl db check`](/toolchain/commands/db/), not in `oxabl check`. |
 
 `oxabl check <dir>` lints the `.df` files that `[workspace.schema].files` names (a directory entry expands to its files) when they're under `<dir>` and no [`exclude`](#workspacesources) pattern covers them. `oxabl check <file>.df` lints that file, also when no configuration names it. A `.df` file that nothing names is never read, because it can be an old dump. `oxabl check --fix` makes no fix for a `.df` file. See [`oxabl check`](/toolchain/commands/check/#schema-files).
 
@@ -298,9 +349,97 @@ A table with no index of its own gets an index named `default` from OpenEdge. A 
 
 The loader's own codes (`SCHEMA0001` for a file that doesn't parse, and the other `SCHEMA` codes) are warnings on stderr. They aren't rules, and `[workspace.lint]` doesn't configure them.
 
+### Security rules
+
+`enable = ["security"]` turns these on. `"strict"` doesn't. They're in preview and report at `warning`. In [SARIF output](/toolchain/commands/check/) each one carries a `security-severity`.
+
+| Code | Name | Severity score | Reports |
+| --- | --- | --- | --- |
+| `ABLSEC017` | `triggers-disabled` | 5.5 | `DISABLE TRIGGERS FOR LOAD OF` or `FOR DUMP OF` a table with a schema trigger, in a file that `disable-triggers` doesn't allow. |
+| `ABLSEC018` | `metaschema-write` | 5.5 | A statement that creates, updates or deletes a record of `_User` or another metaschema table. |
+| `ABLSEC019` | `table-write-policy` | 5.5 | A write of a table that `writers` lists, in a file that the list doesn't name. |
+| `ABLSEC020` | `sensitive-field-logged` | 5.5 | A [classified field](#sensitive-fields) that `MESSAGE`, `PUT`, `EXPORT`, `LOG-MANAGER:WRITE-MESSAGE`, or a `DISPLAY` to a stream or file writes. |
+| `ABLSEC021` | `sensitive-field-serialized` | 5.5 | `WRITE-JSON`, `WRITE-XML` or `SERIALIZE-ROW` of a buffer, temp-table or dataset that holds a classified field. |
+| `ABLSEC022` | `credential-stored-plain` | 8.0 | A `credential` field stored from a literal, a screen value, a parameter or another field, with no digest or encryption in between. |
+
+`[workspace.lint.security]` holds the policy. Its paths are globs relative to `oxabl.toml`, and they name the file that holds the statement, which for an include is the include.
+
+```toml
+[workspace.lint]
+enable = ["security"]
+
+[workspace.lint.security]
+disable-triggers = ["load/**"]
+
+[workspace.lint.security.writers]
+AccountEntry = ["ledger/**"]
+"Account*" = ["ledger/**", "admin/**"]
+AuditLog = []
+```
+
+| Key | Type | What it does |
+| --- | --- | --- |
+| `disable-triggers` | list of globs | The files that may use `DISABLE TRIGGERS`. |
+| `writers` | table | For a table name or a pattern, the files that may write the table. An empty list allows no file. An entry that names the table replaces the patterns that match it. With several databases a key may be `db.table`. |
+
+The table applies to the whole project, and an override can't change it.
+
+#### Sensitive fields
+
+`ABLSEC020` to `ABLSEC022` know which fields are sensitive from `[workspace.schema].classes`. A class is `pii`, `secret`, `financial` or `credential`, and a pattern is `Table.Field`, each part a name or a glob:
+
+```toml
+[workspace.schema.classes]
+pii = ["Customer.Email*"]
+credential = ["*.Password"]
+```
+
+`classes` can also name a TOML file with the same keys (`classes = "classes.toml"`). An unknown class is an error, and a pattern that matches no field is a warning. [`oxabl db classify`](/toolchain/commands/db/) suggests entries from the names and descriptions of your fields. Check each one before you add it.
+
+### rcode rules
+
+`enable = ["rcode"]` turns these on. They judge the files of a project, so only `oxabl check <dir>` runs them, not a check of one file, `--watch`, the editor or the MCP server. They read no r-code and need no OpenEdge.
+
+| Code | Name | Group | Default | Reports |
+| --- | --- | --- | --- | --- |
+| `BL001` | `shadowed-file` | `rcode` | warning | A source or include file that a file of an earlier `include_paths` entry hides. A copy with the same bytes isn't reported. |
+| `BL002` | `orphan-rcode` | `rcode` | warning | A `.r` file with no source of its name, beside it or on the `PROPATH`. |
+| `BL003` | `stale-rcode` | `rcode` | warning | A `.r` file that's older than its source or an include file of it, by modification time. A checkout sets the times of its files, so they can be wrong. |
+
+Name the directories of delivered r-code in [`[workspace.sources].rcode_only`](#workspacesources). The r-code that `oxabl build` owns isn't judged.
+
+## `[workspace.baseline]`
+
+| Key | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `ratchet` | boolean | `false` | Fails `oxabl check --baseline` when the baseline holds an entry for a finding that's fixed, as `--ratchet` does. See [`oxabl check`](/toolchain/commands/check/). |
+
+## `[workspace.unused]`
+
+The routines and members that something outside the project calls, so [`oxabl unused`](/toolchain/commands/unused/) doesn't report them. The files that `[build].entry_classes` lists are entry files too.
+
+| Key | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `entry_files` | list of globs | `[]` | Files whose routines and members are entry points, relative to `oxabl.toml`. |
+| `entry_names` | list of globs | `[]` | Names of routines and members that are entry points, in any case, such as `local-*`. |
+
+```toml
+[workspace.unused]
+entry_files = ["web/**"]
+entry_names = ["local-*"]
+```
+
 ## `[workspace.style]`
 
 How `oxabl format` lays out code. `--style` on the command line replaces this table for one run, with a preset (`oestandards` or `consultingwerk`) or a style file holding these keys at the top level.
+
+`preset = "oestandards"` or `preset = "consultingwerk"` starts the table from that preset, and every other key of the table overrides it:
+
+```toml
+[workspace.style]
+preset = "oestandards"
+indent_size = 2
+```
 
 Six keys change what `oxabl format` writes today:
 
@@ -400,9 +539,11 @@ command = ["_progres", "-b", "-q", "-pf", "build.pf", "-p", "{program}"]
 | `exclude` | list of globs | `[]` | Files that aren't compile units. Same rules as `[workspace.sources].exclude`, which applies to the build too. |
 | `libraries` | table | `{}` | Procedure libraries outside the root and outside `$DLC`: a name, and the library's path as the worker sees it. `include_paths` refers to one as `$LIB:<name>`. |
 | `external_packages` | table of lists | `{ "OpenEdge." = ["$DLC"], "Progress." = ["$DLC"] }` | Class name prefix to the library entries that supply it. |
+| `entry_classes` | list of paths | `[]` | `.cls` files that the runtime loads from its configuration, such as web handlers, so that no code names them. Exact paths from the root, with `/`. A listed class with no package compiles with its own directory first on its `PROPATH`. The build fails on an entry that can't compile this way, or that code refers to in a way that contradicts it. |
+| `class_key` | `"signature"` or `"source"` | `"signature"` | What of a class makes the programs that use it compile again. `"signature"`: its declarations, where that is proven (OpenEdge 12.8 on Linux x86-64), and the whole file elsewhere. `"source"`: the whole file, always. See [When a class changes](/toolchain/commands/build/#when-a-class-changes). |
 | `encrypted_reads` | table of lists | `{}` | For an encrypted file (path from the root), the files it reads. `[]` says it reads none. The build trusts the list, and an overlay can't set it. |
 
-A key whose name contains `password`, `passwd`, `secret`, `token`, `apikey`, `privatekey`, `accesskey` or `credential` is refused at any depth, so `[build.workers.env]` can't hold a secret. The remote cache's own settings aren't in `oxabl.toml`: they live in `.oxabl/cache.toml`.
+A key whose name contains `password`, `passwd`, `secret`, `token`, `apikey`, `privatekey`, `accesskey` or `credential` is refused at any depth, so `[build.workers.env]` can't hold a secret. The keys below `[workspace.schema]` and `[workspace.lint]` are the exception: they name classes, rules and tables, so [`[workspace.schema.classes]`](#sensitive-fields) takes `secret` and `credential` in a project that builds. The remote cache's own settings aren't in `oxabl.toml`: they live in `.oxabl/cache.toml`.
 
 ### `[build.workers]`
 
@@ -418,6 +559,21 @@ A key whose name contains `password`, `passwd`, `secret`, `token`, `apikey`, `pr
 | `startup` | string | unset | An ABL program each worker runs once, after it starts and before its first compile, to set up the session, such as a `CREATE ALIAS`. A path from the worker root, ASCII only. A failing program, or one that prints an error message, fails the worker. A program that isn't a source file below the root leaves every unit without a compile key, so nothing is cached. |
 
 A worker on Windows (`_progres.exe`) needs `opsys = "WIN32"` in `[workspace.preprocessor]`, because that key defaults to `"UNIX"` on every system. Without it, the build stops when oxabl and the worker disagree on a predefined name.
+
+### `[build.scratch]`
+
+The throwaway database that [`oxabl build --check-delta`](/toolchain/commands/build/) loads a delta into, and the worker that connects it. A `.df` file is only ever loaded there. Both keys are required to use it, and oxabl guesses neither from `[build.workers].command`. Unix only.
+
+| Key | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `create` | list of strings | `[]` | The command that makes an empty database at `{db}`, the database path without `.db` in a new directory below `state`. With several databases it runs once for each, and `{ldb}` is the logical name. |
+| `command` | list of strings | `[]` | The command that starts one single-user worker that connects the scratch databases and no other. It takes `{db}`, `{root}` and `{program}`, and with several databases `{db:<name>}` in place of `{db}`. |
+
+```toml
+[build.scratch]
+create = ["prodb", "{db}", "empty"]
+command = ["_progres", "-b", "-q", "-db", "{db}", "-1", "-p", "{program}"]
+```
 
 ### `[build.outputs]`
 
@@ -450,6 +606,7 @@ The options of the `COMPILE` statement.
 | --- | --- | --- | --- |
 | `reads` | boolean | `true` | Reads the compiler's list of opened files and checks it. With `false`, nothing is written to a cache, in any mode. |
 | `imaging_budget` | integer | `30` | Paces the schema checks: they cost about `1 / (imaging_budget + 1)` of the build. `0` runs one whenever a set waits. |
+| `sample` | number from `0` to `1` | `0.02` | The part of the programs that an unchanged class signature keeps which a build compiles all the same, to compare their r-code. Rounded up to whole programs. `0` turns the check off. In `ci` mode a value below the default is an error. |
 
 `batch_units` and `batch_interval` are still accepted so old files load, but they do nothing.
 

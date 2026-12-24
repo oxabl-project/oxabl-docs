@@ -39,7 +39,7 @@ The exact file and keys depend on your agent. On Windows, the command is the sam
 
 ## Tools
 
-A `path` is absolute or relative to the workspace root, and must be inside the root or one of its include paths. A `line` and a `column` count from 1.
+A `path` is absolute or relative to the workspace root, and must be inside the root or one of its include paths. A file outside the root that only `root_relative_include_paths` reaches is refused. A `line` and a `column` count from 1.
 
 | Tool | Arguments | Answer |
 | --- | --- | --- |
@@ -52,8 +52,15 @@ A `path` is absolute or relative to the workspace root, and must be inside the r
 | `explain` | `path`, `line?` | The text of [`oxabl explain`](/toolchain/commands/explain/). |
 | `expand` | `path` | The program after preprocessing, as the parser reads it. |
 | `effects` | `table`, `limit?` | The routines that read, write or lock a table. `limit` is 50 by default, at most 200. |
+| `table_usage` | `table`, `limit?` | Each statement that reads, writes or locks the table, with its lock, the index of its search and its fields. |
+| `field_usage` | `table`, `field`, `limit?` | Each reference to one field, and each statement that covers it as part of a record. |
+| `index_usage` | `table` | What the known searches do to each index: how many choose it, how many read all of it, which none uses and which another index makes redundant. |
+| `schema_diff` | `a`, `b`, `renames?` | The difference of two schemas, as [`oxabl db diff`](/toolchain/commands/db/#diff) prints it. |
+| `what_if` | `delta`, `files` | What changes in the findings of the code if the schema changes: `delta` is the text of a delta `.df`, or `files` holds new texts of configured schema files. |
 
-The tools read the open buffers of an attached editor before the files on disk. An answer says when it is cut or can be incomplete.
+The tools read the open buffers of an attached editor before the files on disk. An answer says when it is cut or can be incomplete. It also reports the files that it skipped because an edit stopped their analysis.
+
+The `effects`, `table_usage`, `field_usage` and `index_usage` tools need a schema, and tell three answers apart: used, not used with no gap, and `Not known:` with the places that could touch any table, such as a dynamic query. Don't read a list as complete, or a table as unused, when `Not known:` is there.
 
 ### Tools that start a worker
 
@@ -71,6 +78,6 @@ The worker command is code from the workspace folder, and MCP has no prompt to a
 | Code | Meaning |
 | --- | --- |
 | 0 | The agent closed the connection. |
-| 1 | The root isn't a directory, or the server couldn't start or failed. The reason is on stderr. |
+| 1 | The root isn't a directory, the server couldn't start or failed, or its input ended and it dropped a request with no answer. The reason is on stderr. |
 
 The design notes are in [mcp-server.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/mcp-server.md).

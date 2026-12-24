@@ -24,7 +24,7 @@ The command needs an oxabl with `oxabl skill` (6.1.0 or newer). The same skill i
 
 ## Language model tools
 
-The extension gives agents in the editor (Copilot agent mode and others) eleven tools that ask oxabl. They need VS Code 1.95 or newer and the oxabl language server. Pick them in the tools list of the chat, or write a reference such as `#oxablCheck` in a prompt.
+The extension gives agents in the editor (Copilot agent mode and others) sixteen tools that ask oxabl. They need VS Code 1.95 or newer and the oxabl language server. Pick them in the tools list of the chat, or write a reference such as `#oxablCheck` in a prompt.
 
 The tools answer from the same analysis as the editor, over your unsaved text, and give the same answers as `oxabl mcp`.
 
@@ -33,12 +33,19 @@ The tools answer from the same analysis as the editor, over your unsaved text, a
 | `oxabl_check` | `#oxablCheck` | The findings (parse errors, semantic errors, lint) of a file, or of every program in the workspace when no `path` is given. |
 | `oxabl_explain` | `#oxablExplain` | The database effects of a program: the tables each routine reads, writes and locks, and what it calls. `line` selects one routine. |
 | `oxabl_effects` | `#oxablEffects` | The routines in the workspace that read, write or lock a table. |
+| `oxabl_table_usage` | `#oxablTableUsage` | Each statement that reads, writes or locks a `table`, with its lock, index and fields. |
+| `oxabl_field_usage` | `#oxablFieldUsage` | Each reference to one `field` of a `table`, and whether it reads or writes it. |
+| `oxabl_index_usage` | `#oxablIndexUsage` | What the known searches do to each index of a `table`: which are used, unused or redundant. |
+| `oxabl_schema_diff` | `#oxablSchemaDiff` | The difference of the schemas `a` and `b`, each a `.df` file or folder, as [`oxabl db diff`](/toolchain/commands/db/#diff) prints it. |
+| `oxabl_what_if` | `#oxablWhatIf` | Which findings change if the schema changes: `delta` is the text of a delta `.df`, or `files` holds new texts of configured schema files. |
 | `oxabl_expand` | `#oxablExpand` | The file after preprocessing: includes, `&IF` branches and `{&name}` references resolved. |
 | `oxabl_references` | `#oxablReferences` | Where a name is used. Give `path`, `line` and `column`, or a `name`. A `name` with a `path` means its first appearance in that file. Without a `path`, it means its declaration in the workspace. |
 | `oxabl_definition` | `#oxablDefinition` | Where a name is declared. Same inputs as `oxabl_references`. |
 | `oxabl_compile` | `#oxablCompile` | The OpenEdge compiler messages for one file. It writes no r-code. |
 | `oxabl_xref`, `oxabl_listing`, `oxabl_debug_listing` | `#oxablXref`, `#oxablListing`, `#oxablDebugListing` | The XREF (text), the compiler listing or the debug listing of one file. They write no r-code. |
 | `oxabl_build` | `#oxablBuild` | Builds the project with `oxabl build` and writes r-code. See below. |
+
+The usage tools say what they can't know, such as a dynamic query, so a table or a field is unused only when an answer lists no such gap. The first call of a usage tool or of `oxabl_what_if` waits for oxabl to analyze the workspace. With several databases, write a table as `db.table`, and give `oxabl_what_if` the `deltaDatabases` that a `delta` changes.
 
 ### Tools that run the worker command
 

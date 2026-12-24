@@ -18,6 +18,10 @@ A VSIX from GitHub doesn't update. That's on purpose: to lock in a version, down
 
 To get automatic updates back, install the extension from the Visual Studio Marketplace or OpenVSX.
 
+## Reload after an update
+
+The extension and the language server share one daemon for each workspace. After an update, a window on the new version takes the daemon over. A window that still runs the old version says once that a newer oxabl serves the folder, with a **Reload Window** button. Reload it to use the new version there.
+
 ## Upgrading from 0.16.0 or older
 
 Versions 0.16.0 and older checked GitHub Releases and updated themselves. That updater doesn't find 0.17.0 or anything later. To move on, install the extension once from a marketplace, or install a newer VSIX by hand.

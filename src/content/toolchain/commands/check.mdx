@@ -8,12 +8,14 @@ sidebar:
 `oxabl check` lints ABL source and reports the files `oxabl format` would change. It exits `1` when either has something to say, so the same command works before a commit and in CI.
 
 ```sh
-oxabl check [OPTIONS] <PATH>
+oxabl check [OPTIONS] [PATH]
 ```
 
 `PATH` is a directory or one file. For a directory, `check` reads every file with a root extension (`.p`, `.w`, `.cls` and `.v` by default, in any case; see [`root_extensions`](/toolchain/configure/oxabl-toml/#workspacesources)). A file you name is always checked, whatever its extension.
 
-`check` reads `oxabl.toml` from the directory of `PATH` or the nearest directory above it. It also lints the project's `.df` schema files; see [Schema files](#schema-files).
+With no `PATH`, `check` works on the whole project you're in: the directory of the nearest `oxabl.toml` at or above the current one. So it gives the same answer from any subdirectory. With no `oxabl.toml` it stops and exits `2`. `--fix` writes files, so it always needs a path; write `oxabl check --fix .` for the current directory.
+
+With a `PATH`, `check` reads the nearest `oxabl.toml` at or above it. It also lints the project's `.df` schema files; see [Schema files](#schema-files).
 
 ## Read the output
 
@@ -66,6 +68,7 @@ src/orders/broken.p: file has parse errors; left unchanged (no partial formattin
 | `--no-format` | Skips the formatting check. Reports findings only. |
 | `--baseline <FILE>` | Reports only findings that aren't in the baseline file. See [Adopt on existing code](#adopt-on-existing-code-with-a-baseline). |
 | `--update-baseline` | Writes every current finding to the `--baseline` file and reports none of them. Needs `--baseline`; not with `--no-lint`. |
+| `--ratchet` | Also fails when the baseline holds an entry for a finding that is fixed. Needs `--baseline`. See [The ratchet](#the-ratchet). |
 | `--include-findings` | Also reports findings inside include files, for each program that includes them. Not with `--baseline`. See [Include files](#include-files). |
 | `--fail-on-encrypted` | Exits `1` when a file is encrypted (`XCODE`), or reaches an encrypted include, and so isn't checked. See [Encrypted source](#encrypted-source). |
 | `--summary` | Prints counts per rule and per file instead of each finding. Not with `--watch`. See [Summarize a large result](#summarize-a-large-result). |
@@ -74,7 +77,8 @@ src/orders/broken.p: file has parse errors; left unchanged (no partial formattin
 | `--fix-only <RULE>` | With `--fix`, fixes only these rules, by code (`TX006`) or name (`missing-no-undo`). Repeat it, or separate rules with commas. Needs `--fix`. |
 | `-j`, `--jobs <N>` | Checks `N` files at once. The default is the number of cores. The output is the same at every value. |
 | `--watch` | Checks once, then re-checks what changes. See [Watch while you edit](#watch-while-you-edit). Not with `--json`, `--baseline`, `--summary` or `--fix`. |
-| `--json` | Prints one JSON report instead of text. See [JSON output](#json-output). |
+| `--json` | Prints one JSON report instead of text. The same as `--format json`. See [JSON output](#json-output). |
+| `--format <FORMAT>` | `text` (the default), `json`, `sarif` or `github`. See [SARIF and GitHub annotations](#sarif-and-github-annotations). |
 
 ## Schema files
 
@@ -203,9 +207,37 @@ baseline: 0 new, 1 baselined, 0 stale
 checked 2 files: no findings, no drift
 ```
 
-`stale` counts entries for findings that have since been fixed. They don't fail the run; `--update-baseline` removes them.
+`stale` counts entries for findings that have since been fixed. They don't fail the run unless the [ratchet](#the-ratchet) is on; `--update-baseline` removes them.
 
-A baselined finding is matched by its rule, its file and the text of its line, not by line number, so edits elsewhere in the file don't break the match. Formatting drift is never baselined: run `oxabl format` once instead.
+A baselined finding is matched by its rule, its file and the text that it flags (the first flagged line and the whole flagged range), not by line number. Edits elsewhere in the file don't break the match, and an edit on any line of the flagged range does. Formatting drift is never baselined: run `oxabl format` once instead.
+
+An entry can hold a `reason` that you write by hand, to record why the finding is accepted. `--update-baseline` keeps it while the entry still matches.
+
+A baseline that `--update-baseline` wrote with oxabl 12.0.0 or later has version `3`, which an older oxabl refuses. A version `2` file is still read.
+
+### The ratchet
+
+With the ratchet, a fixed finding has to leave the baseline, so it can't come back unnoticed. Turn it on for one run with `--ratchet`, or for the project:
+
+```toml title="oxabl.toml"
+[workspace.baseline]
+ratchet = true
+```
+
+The run then exits `1` when an entry's finding is fixed or its file is gone, and lists each such entry. Run `--update-baseline` and commit the file.
+
+To choose what to fix next, add `--summary`: with `--baseline` it also counts the baselined findings by rule and by directory.
+
+## SARIF and GitHub annotations
+
+`--format` writes the findings in the form that a CI system or a review tool reads:
+
+```sh
+oxabl check src --format sarif > oxabl.sarif
+oxabl check src --format github
+```
+
+`sarif` is SARIF 2.1.0, with paths relative to the workspace root and columns in UTF-16 code units. `github` writes one workflow command per finding, such as `::error file=...`, which GitHub Actions shows on the changed lines of a pull request. Both hold the findings of the JSON report and keep its exit code; with `--baseline`, they hold the new findings only. Neither works with `--summary` or `--watch`. [CI](/toolchain/workflows/ci/) shows a workflow that uses them.
 
 ## Watch while you edit
 
@@ -233,7 +265,7 @@ oxabl check src --no-format --json
 
 ```json
 {
-  "version": 6,
+  "version": 7,
   "files_checked": 2,
   "lint_enabled": true,
   "diagnostics": [

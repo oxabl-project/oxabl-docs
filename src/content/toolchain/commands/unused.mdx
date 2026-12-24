@@ -1,0 +1,59 @@
+---
+title: oxabl unused
+description: List the internal procedures, functions and class members of an ABL workspace that nothing calls, and why a row may be incomplete.
+sidebar:
+  order: 3.7
+---
+
+**oxabl 12.0.0 and later.** Earlier versions don't have `oxabl unused`.
+
+`oxabl unused` lists the internal procedures and functions, and the public and protected methods, properties and variables of classes, that nothing in the workspace calls. A rule of [`oxabl check`](/toolchain/commands/check/) can't say this, because it sees one compilation unit at a time.
+
+```sh
+oxabl unused [FILE]... [--root <DIR>] [--json]
+```
+
+With no `FILE`, it reports the whole workspace. With files, it reports the routines and members that those files declare. The workspace root is the nearest directory with an `oxabl.toml` above the first file, or above the current directory. It uses the search of **Find All References** of the [editor](/toolchain/vscode/navigation/), so the two don't disagree. A large workspace can take some minutes.
+
+A use is any reference outside the declaration itself, so a routine that only calls itself has no caller.
+
+## Read the output
+
+Each row is the file, line and column, the kind and the name, and one of two answers:
+
+| Answer | Meaning |
+| --- | --- |
+| `nothing calls it` | The search found no use. |
+| `nothing calls it, but the answer is incomplete` | The search found no use, and the lines below the row say why something can call it all the same. |
+
+A row is incomplete when, for example, a `RUN VALUE(...)` or another call that oxabl can't follow can reach it, a method can override or implement a member of a supertype, a string holds its name, or a framework can run it (an annotation, an OCX event procedure, or a procedure of an AppBuilder file).
+
+A file that oxabl can't analyze can call anything. The report says this once, with the count of such files, and doesn't repeat it on each row. Constructors, destructors, private members and interface members aren't reported. Callers outside the workspace are never known.
+
+## Entry points
+
+Something outside the workspace can call a routine: a menu, a scheduler or another application. Name those in [`[workspace.unused]`](/toolchain/configure/oxabl-toml/#workspaceunused) and the report leaves them out:
+
+```toml title="oxabl.toml"
+[workspace.unused]
+entry_files = ["src/api/**"]
+entry_names = ["local-*"]
+```
+
+The files of [`[build].entry_classes`](/toolchain/commands/build/#classes-that-no-code-names) are entry files too.
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--root <DIR>` | The workspace root. |
+| `--json` | Prints one JSON document. |
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | A report was printed, whatever it holds. `unused` isn't a gate. |
+| `2` | A usage or configuration error, such as a file that doesn't exist. |
+
+To see the calls inside one file, use [`oxabl explain --calls`](/toolchain/commands/explain/#the-calls-of-one-file). The design notes are in [references.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/references.md#members-that-nothing-calls).

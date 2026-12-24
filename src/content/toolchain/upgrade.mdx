@@ -1,0 +1,70 @@
+---
+title: Upgrade to oxabl 12
+description: What to do when you upgrade to oxabl 12.0.0, and what can change in your findings, your formatting, your baseline and the VS Code extension.
+sidebar:
+  order: 6
+---
+
+oxabl 12.0.0 has breaking changes. This page lists what to do and what you can see after the upgrade.
+
+## Steps
+
+1. **Upgrade the CLI and the VS Code extension together.** The protocol between the language server and its daemon changed. After the extension updates, reload the windows that are still open on the old version. See [updates](/toolchain/vscode/updates/).
+2. **Format once**, if CI runs `oxabl format --check`. The formatter now removes the space before a period, a comma and the colon of a block header.
+3. **Check your code and review the new findings.** With a [baseline](/toolchain/commands/check/#adopt-on-existing-code-with-a-baseline), run `--update-baseline` after you have read them.
+4. **Run [`oxabl dotnet-catalog`](/toolchain/commands/dotnet-catalog/) again** if you use a .NET catalog.
+
+The first build after the upgrade compiles every program once, because the build store and the compile keys changed. After that, an edit of a method body no longer compiles the programs that use the class; see [When a class changes](/toolchain/commands/build/#when-a-class-changes).
+
+## Projects with two or more databases
+
+This is a breaking change when `[workspace.preprocessor] databases` lists two or more names and your schema files belong to two or more of them.
+
+Before, the files of all databases merged into one schema, and of two tables with one name the last one won. Now each database is its own, as for the compiler. An unqualified name that two databases hold is ambiguous ([`LINT0011`](/toolchain/commands/check/)), and messages, hovers and reports name tables `database.table`.
+
+A schema file belongs to the database that its file name gives. For a file with another name, such as a file of changes, set [`[workspace.schema.database]`](/toolchain/configure/oxabl-toml/#several-databases). A baselined finding in an include file is matched by its message, so one whose message now names a database is reported once as new.
+
+A project with one database reads as before.
+
+## Findings that can be new
+
+New rules in the `default` group:
+
+| Code | Name | Severity | Reports |
+| --- | --- | --- | --- |
+| `LINT0009` | `class-name-mismatch` | error | A class, interface or enum name that the path of its file doesn't end with. |
+| `LINT0010` | `class-missing-package` | warning | A class name with no package in a subdirectory of an include path. |
+| `LINT0011` | `database-ambiguous-table` | error | With several databases, a table name that two of them hold. |
+
+The `strict` groups that your project enables can report more, and `strict.calls` now checks class contracts and calls of built-in classes. The new `security` and `rename` groups report nothing until you enable them. See the [rules](/toolchain/configure/oxabl-toml/#rules).
+
+oxabl also reads more of your code, so a rule you already use can find more:
+
+- the body of an `ON` statement, with its trigger buffers
+- an include reference inside a quoted string
+- a class that `INHERITS` and similar headers name, when no file declares it
+- every statement that names a table or a field, which `db check` and rename now see
+- `OPEN QUERY`, with the variables and fields in its `WHERE`
+- `GET-KEY-VALUE`, `PUT-KEY-VALUE`, `STATUS`, `SEEK`, `PAGE` and `READKEY`
+- the words of statements such as `UNIX`, `DOS` and `CONNECT`, which are text and no longer count as a use of a variable with the same name
+
+## Code that is now refused or read differently
+
+- A colon that white space ends before a name, as in `DO:MESSAGE`, is a parse error. The compiler refuses it too.
+- A period that white space follows ends the statement, also before a name.
+- `oxabl explain` reads a file in the configured encoding, as `check` does.
+- In a schema file that names no primary index, the first index of a table is the primary one, as OpenEdge makes it.
+
+## In CI
+
+- `oxabl check` and `oxabl format --check` with no path now work on the whole project, also from a subdirectory. `oxabl format` and `oxabl check --fix` with no path write nothing and exit `2`: name the path, for example `oxabl format .`.
+- `--update-baseline` writes a baseline of version `3`, which an older oxabl refuses. A version `2` file is still read. Upgrade CI before you commit a new baseline.
+- The [JSON report](/toolchain/commands/check/#json-output) of `oxabl check` has `version` `7`.
+- `oxabl check` can write [SARIF or GitHub annotations](/toolchain/commands/check/#sarif-and-github-annotations).
+
+## In VS Code
+
+- A rename no longer stops at a call with a computed name or at a string that holds the old name. It [warns with the places](/toolchain/vscode/navigation/#rename) and changes the rest.
+- The transaction inlay hints are now off. The [transaction view](/toolchain/vscode/transactions/) shows the same blocks without moving code. To get the hints back, set `oxabl.inlayHints.transactions` to `true`.
+- Sticky scroll in ABL files follows the folding ranges, so it keeps the header of a block in view.
+- The language server [starts from a stored index](/toolchain/vscode/install/#the-oxabl-daemon). The first start after the upgrade still reads the whole workspace.

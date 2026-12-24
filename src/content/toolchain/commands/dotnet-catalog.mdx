@@ -29,6 +29,8 @@ With `assemblies.xml`, oxabl reads each referenced `<name>.dll` it finds in the 
 
 You must name something to read: `--assemblies`, `--assembly-dir`, or `--root` with a `[dotnet]` table that does.
 
+A catalog that oxabl 11 wrote still works, but it reports no unknown member on Windows Forms controls. Run the command again after you upgrade.
+
 A reference no directory supplies, and a file that isn't a .NET assembly, are warnings. If no assembly can be read, the command writes nothing, so a good catalog is never replaced by an empty one. oxabl writes the file through a temporary file and a rename.
 
 ## The `[dotnet]` table

@@ -1,6 +1,6 @@
 ---
 title: "Navigate ABL code in VS Code"
-description: "Go to definition, find all references, reference lenses, call and type hierarchy, and go to implementation for Progress ABL in VS Code."
+description: "Go to definition, find all references, rename, reference lenses, call and type hierarchy, and go to implementation for Progress ABL in VS Code."
 sidebar:
   order: 3
 ---
@@ -36,6 +36,8 @@ It also follows names to other files:
 | An inherited method | The class that declares it, once for each overload |
 | A table or `table.field` | The `.df` file |
 
+A built-in class or member has no source in the project, so it goes nowhere. An `OpenEdge.*` or `Ccs.*` class opens when [`[workspace.sources].dlc`](/toolchain/configure/oxabl-toml/#workspacesources) holds its `.cls` files, extracted from the libraries of your installation.
+
 When two files on the include path supply the same name, you get both. A name that doesn't resolve, or that's only known at run time like `RUN VALUE(...)`, goes nowhere.
 
 ## Find All References
@@ -48,6 +50,8 @@ How far oxabl looks depends on the name. A local name is searched in its own fil
 - a class, internal procedure, function or method, in the files that name it
 - a database field, in the files that read its table
 - a name declared in an include, in each file that includes it
+
+A type or a member of a built-in class is searched too, in the files that use it. From a name in a `.df` file, the search lists the uses of the table, field or index in code and the names in the configured `.df` files.
 
 When the list might be missing uses of this particular name, a warning tells you why. Common reasons are a call through a handle oxabl can't follow, a shared variable, no include path, or a workspace index that isn't ready yet.
 
@@ -87,17 +91,64 @@ ABL has plenty of ways to call code that leave no trace in the source. When one 
 
 Which declarations get that warning:
 
-- **Procedures and functions, always.** Calls through a handle aren't followed, and a super procedure, `PUBLISH`, trigger or callback can run them without oxabl seeing it.
+- **Procedures and functions, when a call can reach the name.** A `RUN` through a handle oxabl doesn't follow, a super procedure, `PUBLISH`, a callback, `RUN VALUE`, `CREATE CALL` or a string that is the name can run one. `DYNAMIC-FUNCTION` with a computed name marks functions only. The `rename` [rules](/toolchain/commands/check/) report the handles and super procedures, because they also stop a rename of the routine.
 - **Methods that override or implement another.** Calls through a supertype aren't counted.
-- **Programs, classes and members, when something dynamic could reach them.** That covers `RUN VALUE`, `CREATE CALL`, `DYNAMIC-NEW`, `DYNAMIC-INVOKE`, `DYNAMIC-PROPERTY`, a class event `Subscribe` that names its method in a string, and class reflection calls in the workspace. It also covers any workspace file that can't be read.
+- **Programs, classes and members, when something dynamic could reach them.** That covers `RUN VALUE`, `CREATE CALL`, `DYNAMIC-NEW`, `DYNAMIC-INVOKE`, `DYNAMIC-PROPERTY`, a class event `Subscribe` that names its method in a string, and class reflection calls in the workspace.
+- **Every declaration, when a file can't be read in full.** An include that doesn't resolve, a parse error or an `&IF` oxabl can't decide is enough.
 
 Without any of these, the count is exact for the workspace. It still can't see callers from outside it, like an AppServer client or a program on the `-p` startup parameter.
+
+### Counts in .df files
+
+A schema file that `[workspace.schema]` names has a lens above each `ADD TABLE`, `ADD FIELD`, `ADD INDEX` and `ADD SEQUENCE`, under the same setting:
+
+| Declaration | Lens |
+| --- | --- |
+| A table | `used in 14 units, 3 writing` |
+| A field | `14 references, 3 writers` |
+| An index | `used by 22 searches` |
+| A sequence | `5 references` |
+
+A `+` after a number, with `incomplete` and a reason, means a dynamic query or another gap could hide uses. The counts come from the last analysis of the workspace, so they read `usage not known yet` until one is done.
 
 ### Turning lenses off
 
 The database effect lenses are separate. They follow the rules in `oxabl.toml`, not `oxabl.referenceLenses.enable`. VS Code's `editor.codeLens` setting turns off both kinds.
 
 The design notes are in [reference-lenses.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/reference-lenses.md).
+
+## Rename
+
+`F2` renames the name under the cursor in every file of the workspace.
+
+| Name | What changes with it |
+| --- | --- |
+| A variable, parameter, buffer, temp-table or temp-table field | Each use, also in the includes |
+| An internal procedure or a function | Each program that runs it |
+| A method, property, event or variable of a class | The members it overrides or implements, those that override or implement it, and each use |
+| A class or an interface | Each type name, `USING` and `NEW`, and the name of its file |
+| A program, from a `RUN` that names it | Each `RUN` and include reference that writes its path, and the name of its file |
+| A database table or field | The `.df` files and the code. See [rename a table or a field](/toolchain/vscode/database/#rename-a-table-or-a-field) |
+
+Renaming classes, programs, events and class variables is new in oxabl 12.0.0.
+
+### Code that finds a name at run time
+
+A `RUN VALUE(...)`, a `DYNAMIC-INVOKE` or a string such as `"show-item"` can name what you rename, and oxabl can't know. These don't stop the rename and aren't changed. A warning gives how many there are and the first ten places, so you can check them.
+
+### When a rename is refused
+
+oxabl changes nothing when it can see that the result might not compile or might mean something else, and the message lists each reason. Common ones:
+
+- The new name is a keyword, or is already used where the name is visible.
+- The name is in an `&IF` branch that isn't compiled now, in a preprocessor definition, or in a `LIKE`.
+- A `RUN` through a handle oxabl can't follow, or a super procedure, can reach the routine.
+- `oxabl.toml` names the class or its file.
+- A file of the workspace has a parse error that could hide a use.
+
+A file that no tool can read, such as encrypted source, is skipped and named.
+
+The design notes are in [rename.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/rename.md).
 
 ## Call hierarchy
 
@@ -109,7 +160,7 @@ Some calls only find their target at run time: `RUN VALUE(...)`, `DYNAMIC-FUNCTI
 
 ## Go to Implementation
 
-`Ctrl+F12` lists the classes that implement or extend what's under the cursor. It works on interfaces, classes, abstract methods and regular methods, follows any number of levels, and searches files that aren't open.
+`Ctrl+F12` lists the classes that implement or extend what's under the cursor. It works on interfaces, classes, abstract methods, regular methods and events, follows any number of levels, and searches files that aren't open.
 
 A method only counts as an implementation when its parameters match. An overload is a different method.
 
@@ -117,11 +168,13 @@ When the list might be incomplete, a warning tells you why. Common reasons are a
 
 ## Go to Super Method
 
-**oxabl: Go to Super Method** goes the other way. Run it from the Command Palette or the editor's context menu with the cursor on a method.
+**oxabl: Go to Super Method** goes the other way. Run it from the Command Palette or the editor's context menu with the cursor on a method or an event.
 
-It jumps to the method this one overrides or implements in the nearest supertype. If there are several, they open in a peek view. A method that both overrides a class method and implements an interface method goes to both.
+It jumps to the member this one overrides or implements in the nearest supertype. If there are several, they open in a peek view. A method that both overrides a class method and implements an interface method goes to both.
 
-An empty result that comes with a reason, like a parent oxabl can't resolve or a method of `Progress.Lang.Object`, means oxabl doesn't know. It doesn't mean nothing is overridden. If the cursor isn't on a method oxabl recognizes, the command tells you.
+A method of a built-in class has no file, so the command opens its [documentation](/toolchain/vscode/documentation/), or names it and offers the page.
+
+An empty result that comes with a reason, like a parent oxabl can't resolve, means oxabl doesn't know. It doesn't mean nothing is overridden. If the cursor isn't on a method oxabl recognizes, the command tells you.
 
 ## Type hierarchy
 

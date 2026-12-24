@@ -9,7 +9,7 @@ The extension runs [`oxabl build`](/toolchain/commands/build/) for each folder t
 
 The remote cache doesn't run on Windows. Builds there use the local cache only.
 
-The first build after you update to oxabl 11.0.0 compiles every unit once, because the build store and the cache keys changed. Old cache entries aren't read. Later builds compile only what changed.
+The first build after you update to oxabl 12.0.0 starts from an empty build store, because its format changed. A unit that the compile cache still holds is fetched and not compiled. Later builds compile only what changed.
 
 ## Build on open and on save
 
@@ -25,9 +25,11 @@ To turn automatic builds off, set `oxabl.build.enable` to `false`. The commands 
 
 ### Bursts of changes
 
-A burst of changes gives one build. The build waits until `oxabl.build.debounce` milliseconds (default 500) pass with no change, and never longer than 5 seconds after the first change. Changes that come from disk wait a little longer, because VS Code delivers them in batches.
+A save starts a build at once. If you save again within `oxabl.build.debounce` milliseconds (default 500), the next build waits until you stop, and never longer than 5 seconds. So a burst of saves doesn't start a build for each one. Changes that come from disk always wait a little, because VS Code delivers them in batches.
 
-At most one build runs for a folder. A change while a build runs stops that build (as `Ctrl+C` does) and starts one new build after the burst. The newest change wins.
+If you press save again with no edit, the running build goes on. The extension compares the content of the file, so the same build doesn't start twice.
+
+At most one build runs for a folder. A change while a build runs stops that build (as `Ctrl+C` does) and starts a new one. The newest change wins.
 
 ### Building in a terminal
 
@@ -48,7 +50,7 @@ No build runs in a folder you haven't trusted (**Workspaces: Manage Workspace Tr
 | Setting | Default | Effect |
 | --- | --- | --- |
 | `oxabl.build.enable` | `true` | Build on open and on file changes. |
-| `oxabl.build.debounce` | `500` | Milliseconds of quiet before a build starts. |
+| `oxabl.build.debounce` | `500` | How close together saves must be, in milliseconds, for the next build to wait until they stop. `0` starts a build at each save. |
 | `oxabl.build.args` | `[]` | Extra arguments for `oxabl build`, for example `["--config-overlay", "/path/overlay.toml"]`. Also used when the extension reads the build setup. |
 
 ### R-code beside the source

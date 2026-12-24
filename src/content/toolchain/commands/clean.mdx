@@ -1,0 +1,65 @@
+---
+title: oxabl clean
+description: List and remove the r-code of an ABL project that has no source, or that is older than its source or an include. Needs no OpenEdge.
+sidebar:
+  order: 4.5
+---
+
+**oxabl 12.0.0 and later.** Earlier versions don't have `oxabl clean`.
+
+`oxabl clean` lists the r-code that has no source, and removes the files of that list. A `.r` file with no source still runs when the PROPATH reaches it, so old code can live on after you delete its program. `clean` needs no OpenEdge and reads no r-code content.
+
+```sh
+oxabl clean                  # list; change no file of the project
+oxabl clean --stale          # also list the r-code older than its source or an include
+oxabl clean --remove         # remove the files of the last list
+```
+
+It needs an `oxabl.toml`.
+
+## List, then remove
+
+Without `--remove`, `clean` changes no file of the project. It prints each file that it would remove with the reason, `orphan` (no source has its name) or `stale`, and then the r-code that it can't judge, with the reason. Read the list first: `clean` treats tracked r-code like any other.
+
+`--remove` judges the project again and removes a file only when it is in the last list and its reason, size, time and content are still the listed ones. It prints what it removed, what it kept and why, and the new candidates, which stay. It removes no directory. With no list, it removes nothing and exits `2`.
+
+A file that `clean` can't judge is never removed. That is the case, for example, when an entry of `include_paths` isn't there or holds no file, because it can be a share that isn't mounted, or when a source is encrypted.
+
+`clean` never removes r-code that [`oxabl build`](/toolchain/commands/build/) owns, r-code below `$DLC`, or r-code outside the workspace root. It takes the build lock, so no build runs at the same time.
+
+## Delivered r-code
+
+Some directories hold r-code with no source on purpose, such as a library from a vendor. Name them in [`[workspace.sources]`](/toolchain/configure/oxabl-toml/#workspacesources), and `clean` and the r-code rules leave them alone:
+
+```toml title="oxabl.toml"
+[workspace.sources]
+rcode_only = ["lib/vendor"]
+```
+
+## Stale r-code
+
+`--stale` also lists the r-code that is older than its source or an include file. A checkout sets the times of its files, so after one, this can be wrong in both directions. `--remove` takes the `--stale` of the list, so the two options can't be combined.
+
+## Lint rules
+
+The same facts are three lint rules, all off by default: `BL001` (a file that an earlier PROPATH entry hides), `BL002` (r-code with no source) and `BL003` (stale r-code). See the [`rcode` group](/toolchain/configure/oxabl-toml/#rcode-rules).
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--stale` | Also lists stale r-code. Not with `--remove`. |
+| `--remove` | Removes the files of the last list that are still what it showed. |
+| `--root <DIR>` | The workspace root. The default is the nearest directory at or above the current one with an `oxabl.toml`. |
+| `--config-overlay <FILE>` | A TOML file merged over `oxabl.toml`, as for `oxabl build`. Give it to both runs when the build has one. |
+| `--json` | Prints one JSON document. |
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | A list or a removal. |
+| `2` | A usage or configuration error, `--remove` with no list included. |
+| `3` | A file can't be removed, or a build holds the workspace. |
+
+The design notes are in [rcode-hygiene.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/rcode-hygiene.md).

@@ -13,9 +13,11 @@ sidebar:
 oxabl build [OPTIONS]
 oxabl build --view <VIEW> <FILE>
 oxabl build --check-syntax <FILE>
+oxabl build --schema-drift
+oxabl build --check-delta <DELTA.df>
 ```
 
-`build` takes no path, except the file for `--view` and `--check-syntax`. It works on a workspace, found from the nearest `oxabl.toml` at or above the current directory, or named with `--root`. This page covers the flags and the common flows, and links to the [`[build]` settings](/toolchain/configure/oxabl-toml/#build). The design notes are in [build-tool.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/build-tool.md).
+`build` takes no path, except the file for `--view` and `--check-syntax`, and the path whose configuration `--print-config` shows. It works on a workspace, found from the nearest `oxabl.toml` at or above the current directory, or named with `--root`. This page covers the flags and the common flows, and links to the [`[build]` settings](/toolchain/configure/oxabl-toml/#build). The design notes are in [build-tool.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/build-tool.md).
 
 ## What it needs
 
@@ -109,11 +111,20 @@ A program that failed, or whose r-code is gone, is listed until it is built.
 | `output-missing`, `output-changed` | An r-code file is gone or was changed outside oxabl. |
 | `unverified` | The last compile has no compile key. The details say why. |
 | `unkeyable` | The program has no compile key, so it compiles every time. Only with `--probe`. |
+| `key-changed` | The compile key differs and no file that the program depends on changed. The details say why, such as a change below a root of the PROPATH that holds encrypted source. Only with `--probe`. |
 | `propath-changed`, `environment-changed`, `options-changed`, `worker-changed` | The PROPATH, the compile environment, the compile options or the worker program differ from the last compile. Only with `--probe`. |
 
 A program that can't compile where it is, for example because another file shadows it, is listed as `skip` with the reason. It isn't a failure.
 
 The summary line can also show `(N unkeyable)`, `N skipped`, `N removed` and `environment from build at <time>`. It ends with `(not committed)` when a build is running and holds the lock: the plan then writes nothing.
+
+### When a class changes
+
+A program compiles against the declarations of the classes it uses, not against their method bodies. So when you edit a method body, a comment or the layout of a class, `build` compiles the class and leaves the programs that use it alone. When you change a declaration, also a private one, it compiles them too. An include file always counts in full.
+
+This holds on OpenEdge 12.8 on Linux x86-64, where it was tested against the compiler. Elsewhere, and for a class that oxabl can't read in full, any edit of a class compiles its users. A plan without `--probe` doesn't know the environment, so it lists the users as well. With `--probe --all`, such a program shows `same class signature: <class>`.
+
+As a check, each build compiles a small sample of the programs it would have left alone and compares their r-code. If one differs, the build prints `error[class-signature-mismatch]` and compiles all of them, and in `ci` mode it fails. Please report it to the oxabl project. To turn the whole rule off, set `class_key = "source"` in [`[build]`](/toolchain/configure/oxabl-toml/#build).
 
 ### Plan options
 
@@ -197,6 +208,12 @@ verification.mode = "developer"                                  # default
 ```
 
 The real output lists every setting; this one is cut. `--json` prints the same as a document, each setting with its `value` and `source`. `--print-config` can't be combined with the flags that run a plan or a build.
+
+With a path, it prints the configuration that [`check`](/toolchain/commands/check/) and [`format`](/toolchain/commands/format/) use for that path, which reads no overlay. Use it to see which `oxabl.toml` applies to a file:
+
+```sh
+oxabl build --print-config src/orders/ship-order.p
+```
 
 Run it first in a new project and after any change to the config. It's the quickest way to see that a flag, the environment or an overlay did what you meant.
 
@@ -303,7 +320,7 @@ The directory of a build also holds the log of each worker that printed anything
 
 ### After an upgrade
 
-The first build after an upgrade to oxabl 11.0.0 compiles every program once. The store format changed, because it now keeps the compiler messages, and cache entries are filed under a new key. oxabl doesn't read old entries of the local or the remote cache, and they leave by eviction. Later builds compile only what changed.
+The first build after an upgrade to oxabl 12.0.0 treats every program as new, because the store format and the compile keys changed. It compiles them all once, because no compile cache holds the new keys yet. Later builds compile only what changed.
 
 ### In CI
 
@@ -381,9 +398,70 @@ The view goes to stdout and the messages to stderr, one per line as `<severity> 
 
 The design notes are in [compile-views.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/compile-views.md).
 
+## Classes that no code names
+
+A class that the runtime loads by its configuration, such as a PASOE web handler, can sit in a directory that isn't on the PROPATH, with no package in its name. When no code names it, `build` can't work out how to compile it, and skips it with `package-root-not-on-propath: <dir>`. List such classes, and each one compiles from its own directory:
+
+```toml title="oxabl.toml"
+[build]
+entry_classes = ["web/OrderHandler.cls", "web/auth/LoginHandler.cls"]
+```
+
+Each entry is the exact path of a `.cls` file below the workspace root, written with `/`, with no pattern. The r-code goes to `<output>/<dir>/<Name>.r`, or beside the source.
+
+The list is your word that no code names the class. `build` and `build --plan --probe` exit `2` and name the entry when it can show that the list is wrong: no such file, an excluded file, a class name with a package or one that isn't the file name, or code that names the class. A class that isn't listed stays skipped.
+
+## Check the databases for drift
+
+`--schema-drift` answers one question: do the databases that a worker connects still match the `.df` files of [`[workspace.schema]`](/toolchain/configure/oxabl-toml/#workspaceschema)?
+
+```sh
+oxabl build --schema-drift
+oxabl build --schema-drift --json
+oxabl build --schema-drift --physical
+```
+
+One worker dumps each connected database with `prodict/dump_df.p`, and oxabl compares the dumps with the configured files. It loads nothing into a database. It needs `[build.workers].command` and at least one schema file.
+
+The output is that of [`oxabl db diff`](/toolchain/commands/db/#diff), with the configured files as the first side: `+` is in a database and not in the files, and `-` is in the files and not in a database. A last block, `databases`, names the database of each table and sequence that the diff reports.
+
+- The default compares logical attributes. `--physical` adds areas, buffer pools, encryption and LOB storage, which a dump holds and the `.df` files of a project may leave out.
+- When the schema files are those of [several databases](/toolchain/configure/oxabl-toml/#several-databases), each table is `database.name`, and each dump is compared with the files of its database. A database with no file is a note and isn't compared.
+- A `HIDDEN` table of the configured files isn't compared, because a dump of all tables leaves it out.
+
+It exits `0` when they are the same and `1` when they differ. See [exit codes](#exit-codes).
+
+## Check a delta
+
+`--check-delta` asks what a delta `.df` breaks, and the OpenEdge compiler answers. oxabl makes a scratch database, loads the `[workspace.schema]` files and then the delta into it, and compiles against it the programs that depend on what the delta changes. It writes no r-code. It never loads a `.df` file into a database of the project, and it removes the scratch database when the run ends.
+
+```sh
+oxabl build --check-delta delta.df
+oxabl build --check-delta delta.df --json
+```
+
+It needs Unix, a worker command, at least one schema file, and two commands that make and connect the scratch database:
+
+```toml title="oxabl.toml"
+[workspace.schema]
+files = ["schema/base.df"]
+
+[build.scratch]
+create = ["prodb", "{db}", "empty"]
+command = ["_progres", "-b", "-q", "-db", "{db}", "-1", "-p", "{program}"]
+```
+
+[`[build.scratch]`](/toolchain/configure/oxabl-toml/#buildscratch) lists the placeholders.
+
+- A load that OpenEdge refuses is exit `1`, with the text of the error file, and nothing is compiled. A compile error is also exit `1`, with one `error <number> <file>:<line>:<column>: <text>` line.
+- The programs are the dependents of each table and sequence that changes, and every file that oxabl couldn't read in full, because such a file can use any name. More than 2,000 is exit `2`: make the delta smaller.
+- With several databases, the run makes one scratch database for each. A delta that isn't one of the schema files changes the database that its file name gives (`ledger.df`); when the name gives none, pass `--database <NAME>`.
+
+[`oxabl db`](/toolchain/commands/db/) compares schemas, writes the delta and checks the code against a change with no OpenEdge. The design notes are in [what-if.md](https://github.com/oxabl-project/oxabl/blob/master/docs/design/what-if.md).
+
 ## Options
 
-Without `--plan`, `--probe`, `--print-config`, `--view` or `--check-syntax`, `build` compiles.
+Without `--plan`, `--probe`, `--print-config`, `--view`, `--check-syntax`, `--schema-drift` or `--check-delta`, `build` compiles.
 
 ### What to do
 
@@ -395,6 +473,10 @@ Without `--plan`, `--probe`, `--print-config`, `--view` or `--check-syntax`, `bu
 | `--view <VIEW> <FILE>` | Compiles `FILE` and prints one view of it: `listing`, `debug-list`, `xref`, `xref-xml` or `preprocess`. |
 | `--check-syntax <FILE>` | Compiles `FILE` with no r-code and prints the compiler's messages. |
 | `--stdin` | With `--view` or `--check-syntax`, reads the text of `FILE` from standard input. |
+| `--schema-drift` | Compares the connected databases with the configured schema files. |
+| `--physical` | With `--schema-drift`, also compares areas and other physical attributes. |
+| `--check-delta <DF>` | Loads the delta into a scratch database and compiles what depends on it. |
+| `--database <NAME>` | With `--check-delta`, the database that the delta changes. |
 
 ### Which programs
 
@@ -435,7 +517,7 @@ None of these work with `--plan` or `--probe`.
 
 ## Caches
 
-A compile is keyed by the program, everything it includes, the PROPATH, the OpenEdge environment, the compile options and the worker program. Two checkouts of a project, or two branches, share a **local cache** because a key depends on content, not on the path. It's capped at 20 GiB by default (`[build.cache].local_max_size`).
+A compile is keyed by the program, everything it includes, the [classes it uses](#when-a-class-changes), the PROPATH, the OpenEdge environment, the compile options and the worker program. Two checkouts of a project, or two branches, share a **local cache** because a key depends on content, not on the path. It's capped at 20 GiB by default (`[build.cache].local_max_size`).
 
 ### Local cache
 
@@ -484,8 +566,8 @@ An interrupt is `SIGINT` or `SIGTERM` on Unix, and `Ctrl+C` or `Ctrl+Break` on W
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Every program compiled or came from a cache, or `--plan`, `--probe`, `--print-config` or a view printed its answer. A program that can't compile where it is (skipped) isn't a failure. |
-| `1` | At least one program failed to compile after the retry. For `--view` and `--check-syntax`, the compile had an error. |
+| `0` | Every program compiled or came from a cache, or `--plan`, `--probe`, `--print-config` or a view printed its answer. A program that can't compile where it is (skipped) isn't a failure. `--schema-drift` found no difference. |
+| `1` | At least one program failed to compile after the retry. For `--view` and `--check-syntax`, the compile had an error. `--schema-drift` found a difference, or `--check-delta` a load error or a compile error. |
 | `2` | A usage or configuration error. Nothing compiled. See the list below. |
 | `3` | oxabl couldn't use something it needs: the store, the lock (another build runs and doesn't yield), the workspace, or the workers (none started, or none was left). |
 | `130` | Cancelled by an interrupt, or stopped by a newer build when this one runs with `--yield`. The store is consistent. |

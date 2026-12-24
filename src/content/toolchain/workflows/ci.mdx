@@ -40,7 +40,7 @@ jobs:
         run: oxabl check .
 ```
 
-- **Pin the version.** `--version 9.0.0` keeps every run on the same release, so a new rule can't fail a pull request that didn't change. Raise it on purpose, and change the cache key with it.
+- **Pin the version.** `--version` keeps every run on the same release, so a new rule can't fail a pull request that didn't change. Raise it on purpose, and change the cache key with it.
 - **Cache the binary.** Installing compiles oxabl from source. The cache keeps the compiled binary, so later runs skip the install.
 - **Faster on Linux x86_64.** The release binary needs no compile: `curl -fsSL https://oxabl.org/install | OXABL_VERSION=11.0.0 sh` puts it in `~/.local/bin`, which must be on `PATH`.
 - To make the check required, add the `oxabl` job to the branch's required status checks.
@@ -92,6 +92,32 @@ An encrypted (XCODE) file isn't checked, and by default that doesn't fail the ru
 ```
 
 The [JSON shape](/toolchain/commands/check/#json-output) is versioned: check its `version` in anything that reads it, because it changes when the shape does.
+
+## Show findings on the pull request
+
+On GitHub Actions, `--format github` writes each finding as a workflow command, which GitHub shows on the changed lines of the pull request:
+
+```yaml
+      - name: Check ABL
+        run: oxabl check . --format github
+```
+
+A tool that reads SARIF, such as GitHub code scanning, takes `--format sarif`:
+
+```yaml
+      - name: Check ABL
+        run: oxabl check . --format sarif > oxabl.sarif
+
+      - name: Upload the findings
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: oxabl.sarif
+```
+
+Both keep the exit code of `check`. With `--baseline`, they hold the new findings only. See [SARIF and GitHub annotations](/toolchain/commands/check/#sarif-and-github-annotations).
+
+With a baseline, turn on the [ratchet](/toolchain/commands/check/#the-ratchet) so a finding that was fixed can't come back without a change to the baseline file.
 
 ## Use `check`, not `format --check`
 

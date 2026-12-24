@@ -84,7 +84,9 @@ If the debug protocol can't stop the AVM, the debugger kills it:
 
 Set `terminateCommand` to use another command. On Windows, a command in front of the AVM (such as `env.exe` or `cmd.exe`) starts the AVM as a new process, so the end can only be confirmed with a `terminateCommand` like `["taskkill", "/F", "/PID", "{pid}"]`.
 
-On Windows, if the editor kills the adapter without a clean stop, the AVM it started keeps running until its program ends. This is a known issue.
+On Windows, the AVM of a launch also ends when the adapter is killed or crashes.
+
+A client that disconnects with `terminateDebuggee: false` leaves the AVM running: it runs its program to the end with no debugger, and its output is dropped.
 
 ### Breakpoints
 
@@ -107,6 +109,8 @@ The debugger can't see whether a variable is `CASE-SENSITIVE`. When text differs
 **Log messages** have `{expression}` parts. A breakpoint with a message writes it to the Debug Console and never stops.
 
 The debugger reads these texts itself. It never runs program code to decide a stop. A text it can't read (a function, a method, a property) isn't set, and the breakpoint says why. In a class file, a condition can't read a value.
+
+A breakpoint in an include file can stay gray, not confirmed, until the program first stops. The debugger confirms it only for a line that it knows the AVM stops at, so a gray one can still stop the program.
 
 ### Several sessions
 
@@ -164,8 +168,9 @@ In `command`, `{wrapper}` is the wrapper program, `{root}` the work directory an
 
 | Attribute | Default | Meaning |
 | --- | --- | --- |
-| `program` | `${file}` | A procedure: a file of the workspace, or a name on the PROPATH. Set `program` or `class`, not both. |
+| `program` | `${file}` | A procedure: a file of the workspace, or a name on the PROPATH. With `method`, a `.cls` file. Set `program` or `class`, not both. |
 | `class` | none | The type name of a class to start with `NEW`, such as `app.Main`. **Debug Program** doesn't start a `.cls` file on its own. |
+| `method` | none | A method of the class in `program` to run. See [Launch a class method](#launch-a-class-method). |
 | `command` | from `oxabl.toml` | The AVM command, as a list of words. |
 | `cwd` | project root | The directory of the AVM process on this machine. Must be absolute. |
 | `root` | `cwd` | The work directory as the AVM sees it, for `{root}`. |
@@ -192,11 +197,29 @@ An attach configuration (`"request": "attach"`) takes `port` (required), `host` 
 
 The AVM must run with `-debugReady` and stop when a client connects, for example through a wrapper that has read its key. An attach to a `host` other than this machine asks first, with the host and port. An attach to `127.0.0.1`, `localhost` or `::1` asks nothing. An attach in a workspace that isn't trusted is refused.
 
+### Launch a class method
+
+Set `method` next to a `.cls` file in `program` to debug one method:
+
+```json
+{
+  "type": "oxabl",
+  "request": "launch",
+  "name": "Debug a method",
+  "program": "${workspaceFolder}/app/Report.cls",
+  "method": "Run"
+}
+```
+
+A static method runs on its class. Any other method runs on a new object, after its constructor with no parameters. The method must be `PUBLIC` and take no parameters. The debugger checks this before it starts the AVM, and says why when it refuses.
+
 ### Path mappings
 
 A path map tells the debugger how a directory on this machine is named by the AVM. It maps breakpoints, stack frames, `source` requests and the output. For a launch, it also maps `program`.
 
-With no map, the editor names files as the AVM sees them. `cwd` and `root` never make a pair on their own.
+When the command comes from `oxabl.toml` and `[build.workers].root` differs from the project directory, the extension maps the project directory to it. A configuration with its own `localRoot` and `remoteRoot` keeps its map.
+
+With no map, the editor names files as the AVM sees them. `cwd` and `root` in `launch.json` never make a pair on their own.
 
 ### In a container
 
