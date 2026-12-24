@@ -14,5 +14,6 @@ export const collections = {
   // header tab.
   toolchain: defineCollection(docsCollection({ base: "toolchain", schemaFields })),
   cache: defineCollection(docsCollection({ base: "cache", schemaFields })),
+  schema: defineCollection(docsCollection({ base: "schema", schemaFields })),
   partials: defineCollection(partialsCollection()),
 };

@@ -18,7 +18,7 @@ To teach an agent to run oxabl itself, rather than to read these docs, install t
 
 The server speaks Streamable HTTP at `/mcp`. Add it to your agent the way its docs describe for a remote MCP server. The **Copy MCP URL** link on every page copies the address. It's read-only and has two tools:
 
-- **`list_pages`** lists pages with their title, URL, Markdown URL, description and section. Pass `section` to list one product, such as `toolchain` or `cache`. It returns 200 pages at a time; pass the `nextCursor` it gives back as `cursor` for the next batch.
+- **`list_pages`** lists pages with their title, URL, Markdown URL, description and section. Pass `section` to list one product: `toolchain`, `cache` or `schema`. It returns 200 pages at a time; pass the `nextCursor` it gives back as `cursor` for the next batch.
 - **`get_page`** returns one page as Markdown. Pass the `url` that `list_pages` gave, or a path such as `/toolchain/commands/check/`. A long page is cut near 100,000 characters and marked `truncated: true`; its Markdown URL serves the whole page.
 
 There's no search tool. The agent lists a section, picks a page by its description, and reads it.

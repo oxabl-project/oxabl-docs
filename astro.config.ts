@@ -11,7 +11,7 @@ const nimbusConfig = defineNimbusConfig({
   site: "https://docs.oxabl.org",
   title: "oxabl",
   description:
-    "Documentation for oxabl, a linter, formatter and language server for Progress OpenEdge ABL, and for the oxabl cache, a remote compile cache for oxabl builds.",
+    "Documentation for oxabl, a linter, formatter and language server for Progress OpenEdge ABL, for the oxabl cache, a remote compile cache for oxabl builds, and for oxabl schema, a desktop app for OpenEdge database schemas.",
   locale: "en",
   github: "https://github.com/oxabl-project/oxabl",
   socialImageAlt: "oxabl documentation",
@@ -23,6 +23,7 @@ const nimbusConfig = defineNimbusConfig({
       "index",
       { label: "Toolchain", autogenerate: { collection: "toolchain" } },
       { label: "Cache", autogenerate: { collection: "cache" } },
+      { label: "Schema", autogenerate: { collection: "schema" } },
       { label: "Agents", link: "/agents/" },
     ],
   },
