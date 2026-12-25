@@ -400,3 +400,19 @@
   text-decoration: none;
   margin-inline-start: 0.0625rem;
 }
+
+/* Screenshots of the schema app come in pairs, `*-light.png` and
+   `*-dark.png`, and each theme shows its own. A wide screen wraps each
+   picture in a zoom button with an inline display. */
+:root:not([data-mode="dark"]) .docs-content img[src*="-dark."],
+:root:not([data-mode="dark"]) .docs-content [data-nb-zoom-trigger]:has(> img[src*="-dark."]),
+[data-mode="dark"] .docs-content img[src*="-light."],
+[data-mode="dark"] .docs-content [data-nb-zoom-trigger]:has(> img[src*="-light."]) {
+  display: none !important;
+}
+
+.docs-content img[src*="-light."],
+.docs-content img[src*="-dark."] {
+  border: 1px solid var(--nb-border);
+  border-radius: 0.5rem;
+}

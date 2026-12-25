@@ -1,9 +1,10 @@
 # oxabl-docs
 
 User documentation for [oxabl](https://github.com/oxabl-project/oxabl), the toolchain for
-Progress ABL, and for [oxabl-cache](https://github.com/oxabl-project/oxabl-cache), its
-remote compile cache. Built with [Nimbus](https://nimbus-docs.com/) and styled to match
-[oxabl.org](https://oxabl.org).
+Progress ABL, for [oxabl-cache](https://github.com/oxabl-project/oxabl-cache), its
+remote compile cache, and for [oxabl-schema](https://github.com/oxabl-project/oxabl-schema),
+a desktop app for OpenEdge database schemas. Built with [Nimbus](https://nimbus-docs.com/)
+and styled to match [oxabl.org](https://oxabl.org).
 
 It is deployed at [docs.oxabl.org](https://docs.oxabl.org).
 
@@ -18,8 +19,22 @@ npm run version:check   # offline: does every pinned oxabl version match src/dat
 npm run version:update  # set the newest oxabl release on the pages (network)
 ```
 
-The pages are in `src/content/docs/`. `demo/` holds the sample projects that the
-transcripts on the pages were recorded from.
+The pages are in `src/content/`, one folder per section. `demo/` holds the sample
+projects that the transcripts on the pages were recorded from.
+
+## The Schema section
+
+`src/content/schema/` is made from the guide of oxabl-schema (`docs/book` there), so
+do not edit it here. To take the guide of a release, with oxabl-schema at its tag
+beside this clone:
+
+```bash
+rm -r src/content/schema
+(cd ../oxabl-schema && cargo xtask docs-export ../oxabl-docs/src/content/schema)
+```
+
+The pictures come in pairs, `*-light.png` and `*-dark.png`; `src/styles/prose.css`
+shows the one of the theme.
 
 ## Deploy
 
